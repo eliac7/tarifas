@@ -90,6 +90,7 @@ export class Riders {
 
   /** What the page of the follower says. */
   rider(seat: Seat, m: Record<string, unknown>) {
+    if (!m || typeof m !== 'object') return;
     const r = this.of(seat), now = this.io.now();
     if (m.t === 'stars') return this.stars(seat, m.n);
     if (!r) return;
@@ -113,6 +114,7 @@ export class Riders {
   }
   /** And what that of the streamer says: where the ride is, and that it is over. After a change of the city it says so first. */
   driver(id: string, m: Record<string, unknown>) {
+    if (!m || typeof m !== 'object') return;
     const r = this.rides.get(id);
     if (r && m.is === 'none') return this.end(r, 'lost'); // their page was loaded anew, and knows of nobody
     if (!r || r.id !== m.ride) return;
