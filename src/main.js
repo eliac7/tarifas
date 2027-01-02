@@ -20,7 +20,8 @@ import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Handbrake, Pedal } from './cab/brakes.js';
-import { Cabin, EYE } from './cab/cabin.js';
+import { Cabin, EYE, SEES } from './cab/cabin.js';
+import { Chauffeur } from './cab/chauffeur.js';
 import { MELTS } from './cab/glass.js';
 import * as flesh from './cab/flesh.js';
 import { driver } from './game/driver.js';
@@ -398,6 +399,7 @@ view.onHeavy = () => {
 /** As far as the level says while somebody waits for the city, and further once it is there. Not on a machine that has to draw fewer pixels as it is, and no longer on one that has to from now on. */
 const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
 people.setRider(null);
+const chauffeur = globalThis.seated ? new Chauffeur(cabin.scene) : null;
 shaders();
 next('sights');
 const paving = setInterval(() => city.pave(start.x, start.z), 50);
@@ -1159,7 +1161,7 @@ function towards(p) {
 function look(dt, now, car, gaze) {
   eul.set(gaze.pitch - car.accel * 0.0015, -Math.PI / 2 + gaze.yaw, car.lateral * -0.0018);
   local.setFromEuler(eul);
-  eye.copy(EYE);
+  eye.copy(SEES);
   eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
   eye.y -= car.springs.seat; // pressed into the seat in a dip, and a little out of it over a crest
   eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
@@ -1328,6 +1330,7 @@ function tick(dt, now, real = dt) {
     sound.beside(inFront(fares.ride.p));
     people.rides(dt, { voice: game.followers?.mouth || sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat, shows: fares.ride.shows > fares.ride.t, kept: cabin.rightBusy }, fares.ride.p.mate && fares.pair.faces(sound.mouth()));
   }
+  chauffeur?.update(dt, { accel: car.accel, lateral: car.lateral, seat: car.springs.seat });
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
 
@@ -1376,7 +1379,7 @@ clearInterval(paving); // from now on the pictures do it
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { SEES, chauffeur, get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();
