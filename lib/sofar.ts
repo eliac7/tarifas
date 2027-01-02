@@ -106,7 +106,7 @@ export async function heed({ list }: Pick<Towns, 'list'>): Promise<Heed[]> {
     ...(since === null ? [] : [{ ...spoke, what: 'late' as const, since, early: early(spoke) }]),
     ...(short(credits).length ? [{ what: 'voice' as const, credits }] : []),
     ...(sells() ? [] : [{ what: 'payments' as const }]),
-    ...list.filter((t) => !t.now && t.doors !== 'off').map((t) => ({ what: 'city' as const, city: t.id })),
+    ...list.filter((t) => (!t.now || t.noted) && t.doors !== 'off').map((t) => ({ what: 'city' as const, city: t.id })),
     ...wrong.map(([where, a]) => ({ what: 'machine' as const, where, ...a })),
     ...list.flatMap((t) => { const jams = stuck(t.now?.jams); return jams.length ? [{ what: 'jam' as const, city: t.id, jams }] : []; }),
     ...trams.flatMap(({ city, is }) => (is ? [{ what: 'trams' as const, city, ...is }] : [])),

@@ -12,6 +12,7 @@ import { Passenger } from '../cab/passenger.js';
 import { inFront } from '../game/guests.js';
 import { FOLK, PURPLE, one } from '../game/folk.js';
 import { far, near, posed, SEAT } from './body.js';
+import { Dressed } from './dressed.js';
 import { together } from './together.js';
 
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
@@ -185,6 +186,7 @@ export class People {
     this.pool = pool(near(), mat, count + 24);
     this.lite = pool(far(), mat, count + 24, MIDDLE);
     scene.add(this.pool.mesh, this.lite.mesh);
+    this.dressed = new Dressed(scene, mats);
     this.walkers = [];
     this.actors = []; // people the game controls: hailers, passengers getting in and out
     this.others = []; // those who are drawn elsewhere and walk on the same pavements: src/street/evzones.js
@@ -511,5 +513,6 @@ export class People {
     }
     flush(this.pool, n);
     flush(this.lite, m);
+    this.dressed.update(this.actors.filter((p) => p.look.guest).map((p) => [p, H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0)]), player);
   }
 }

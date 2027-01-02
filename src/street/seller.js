@@ -1,6 +1,7 @@
 // The street seller. While the cab waits at a red light he comes to the driver's window with his tray, if the driver can pay for something that is on it and is not in the cab yet.
 // Yes takes the money out of what has been earned, and the thing is in the cab from then on (cab/trinkets.js).
 import * as THREE from 'three';
+import { CITY } from '#here';
 import { TALK } from '#talk';
 import { sink } from '../actors/gait.js';
 import { look } from '../actors/people.js';
@@ -75,7 +76,7 @@ export class Seller extends Caller {
   may() {
     const { fares, clock } = this.g;
     this.ware = offers({ money: fares.money, hour: clock.hour });
-    const busy = this.engaged, why = this.trades ? 'mechanic' : may({ ...this.facts, busy, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(['seller']), red: fares.red(LONG) });
+    const busy = this.engaged, why = CITY.pedlars === false ? 'not here' : this.trades ? 'mechanic' : may({ ...this.facts, busy, ware: this.ware, since: bought.since('seller', clock.now), refused: bought.refused(['seller']), red: fares.red(LONG) });
     this.why = why === 'busy' ? busy : why; // for waits.js
     return !why;
   }

@@ -40,7 +40,7 @@ const EVERY = 15_000, PAUSE = 60; // milliseconds between two looks, and that th
 const DOORS: Record<Doors, string> = { off: 'κλειστή', pass: 'μόνο με πάσο', all: '' }, DOT: Record<Doors, string> = { off: 'dot off', pass: 'dot pass', all: 'dot' };
 const drive = (t: Town) => (t.now ? t.now.free + t.now.paid : 0), part = (at: string) => PARTS.find((p) => p.pages.some(([to]) => to === at));
 /** How a city is doing, in a few words. */
-export const brief = (t: Town) => (!t.now ? 'ο διακομιστής δεν απαντάει' : [`${n1(drive(t))} ${drive(t) === 1 ? 'οδηγεί' : 'οδηγούν'}`, t.doors === 'all' ? t.now.waiting > 0 && `${n1(t.now.waiting)} στην ουρά` : DOORS[t.doors]].filter(Boolean).join(' · '));
+export const brief = (t: Town) => (!t.now ? 'ο διακομιστής δεν απαντάει' : [`${n1(drive(t))} ${drive(t) === 1 ? 'οδηγεί' : 'οδηγούν'}`, t.doors === 'all' ? t.now.waiting > 0 && `${n1(t.now.waiting)} στην ουρά` : DOORS[t.doors], t.noted && 'αργεί να απαντήσει'].filter(Boolean).join(' · '));
 
 /** Fetches its page as soon as the mouse or a finger is on it, so that most of the time it is there by the press. */
 function To({ to, on, className, onClick, children }: { to: string; on?: boolean; className?: string; onClick?: () => void; children: React.ReactNode }) {
@@ -92,7 +92,7 @@ export function Frame({ first }: { first: Glance }) {
         <h2>Όλο το παιχνίδι</h2>
         {PARTS.map((p) => <To key={p.key} to={p.pages[0][0]} on={p.key === here} onClick={close}><Icon of={p.key} />{p.name}{hint[p.key] && <em>{hint[p.key]}</em>}</To>)}
         <h2 className="towns">Πόλεις</h2>
-        {now.towns.map((t) => <To key={t.id} to={`/admin/city/${t.id}`} className="town" on={t.id === town} onClick={close}><span className="sign">{t.is}</span><em><i className={t.now ? DOT[t.doors] : 'dot bad'} />{brief(t)}</em></To>)}
+        {now.towns.map((t) => <To key={t.id} to={`/admin/city/${t.id}`} className="town" on={t.id === town} onClick={close}><span className="sign">{t.is}</span><em><i className={t.noted ? 'dot warn' : t.now ? DOT[t.doors] : 'dot bad'} />{brief(t)}</em></To>)}
         <form action={leave}><button className="out">Έξοδος</button></form>
       </nav>
       <nav className="dock" aria-label="Τα βασικά">

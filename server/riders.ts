@@ -9,7 +9,7 @@ import { PAYS, RIDER, STARS } from '../src/game/riders.js';
 import { TAPED } from '../src/game/wire.js';
 import { ROOM, ROOMS } from './turns';
 
-export const T = { speech: 15_000, spare: 30, breath: 400, away: 25_000, lost: 60_000, sure: 20_000 }; // milliseconds: how long one speaks at a time (spare: and so many pieces that were waiting for the line), between two times, until whoever is cut off is given up, the follower and the cab, and how long the page of the streamer has to say that it knows of them
+export const T = { speech: 15_000, spare: 30, breath: 400, away: 25_000, lost: 60_000, sure: 20_000, anew: 2000 }; // milliseconds: how long one speaks at a time (spare: and so many pieces that were waiting for the line), between two times, until whoever is cut off is given up, the follower and the cab, and how long the page of the streamer has to say that it knows of them
 
 /** Where a ride is. call: they have said that they come, and the page of the streamer has to find them a place. hail: they stand in the street. in: they are in the cab. */
 export type Phase = 'call' | 'hail' | 'in';
@@ -19,7 +19,7 @@ const ENDS: readonly End[] = ['paid', 'thrown', 'left', 'lost'];
 /** They are there, and the follower decides on the tip. fare: what the meter shows. most: the most that they can add. secs: how long they still have. */
 export type Pays = { fare: number; most: number; secs: number };
 export type ToRider =
-  | { t: 'ride'; phase: Phase; licence: number; at?: [x: number, z: number, h: number]; to?: [x: number, z: number]; pays?: Pays } // once a second: where the cab is, and where it goes
+  | { t: 'ride'; phase: Phase; licence: number; at?: [x: number, z: number, h: number]; to?: [x: number, z: number]; woman?: true; pays?: Pays } // once a second: where the cab is, where it goes, and who drives: a man unless it says so
   | { t: 'air'; on: boolean } // the streamer speaks, or has finished
   | { t: 'mine'; fine?: true } // you may speak. fine: send the better sound as well
   | { t: 'over' } // no longer: it was too long
@@ -35,14 +35,16 @@ type News =
   | { is: 'stars'; n: number } // what they gave for the ride
   | { is: 'tip'; n: number; done: boolean }; // euros: where the slider is, and that they have let it stand
 export type ToDriver = { t: 'rider'; ride: string } & News;
-export type Seat = { player: string; say(m: ToRider): void; bytes(b: Uint8Array): void; close(): void; ride?: string };
+export type Seat = { player: string; say(m: ToRider): void; /** False: their line is full, and this did not go out. */ bytes(b: Uint8Array): boolean | void; close(): void; ride?: string; /** They see the ride from the back seat (src/seated.js), and hear where everybody is. */ eyes?: boolean };
 type Air = { since: number; sent: number; pieces: Uint8Array[]; fine: Uint8Array[] };
-type Ride = { id: string; driver: string; rider: string; name: string; place: number; as: number; phase: Phase; known: boolean; since: number; seat: Seat | null; away: number; lost: number; channel: number; airs: { driver?: Air; rider?: Air }; spoke: { driver: number; rider: number }; to?: [number, number]; mute?: boolean; pays?: { fare: number; most: number; until: number } };
+type Ride = { id: string; driver: string; rider: string; name: string; place: number; as: number; phase: Phase; known: boolean; since: number; seat: Seat | null; away: number; lost: number; channel: number; anew: number; gap?: boolean; woman?: boolean; airs: { driver?: Air; rider?: Air }; spoke: { driver: number; rider: number }; to?: [number, number]; mute?: boolean; pays?: { fare: number; most: number; until: number } };
 type Io = {
   now(): number;
   /** To the page of the streamer, if it is there. */
   tell(driver: string, m: ToDriver): void;
   bytes(driver: string, b: Uint8Array): void;
+  /** The page of the streamer hears of all cars once more with the next news, and the follower's with it. */
+  anew(driver: string): void;
   /** The cab of whoever drives, or null. */
   cab(driver: string): { licence: number; at: readonly number[] | null } | null;
   on(): boolean;
@@ -67,7 +69,7 @@ export class Riders {
     if (this.quiet(pass.rider) > now) return seat.say({ t: 'end', why: 'rules' }), seat.close(), false;
     if (was && was.id !== pass.ride) this.end(was, 'lost');
     let r = this.rides.get(pass.driver);
-    if (!r) this.rides.set(pass.driver, (r = { id: pass.ride, driver: pass.driver, rider: pass.rider, name: pass.name, place: pass.place, as: one(as), phase: 'call', known: false, since: now, seat, away: 0, lost: 0, channel: ROOM + Math.floor(Math.random() * (ROOMS - ROOM)), airs: {}, spoke: { driver: 0, rider: 0 } }));
+    if (!r) this.rides.set(pass.driver, (r = { id: pass.ride, driver: pass.driver, rider: pass.rider, name: pass.name, place: pass.place, as: one(as), phase: 'call', known: false, since: now, seat, away: 0, lost: 0, anew: -Infinity, channel: ROOM + Math.floor(Math.random() * (ROOMS - ROOM)), airs: {}, spoke: { driver: 0, rider: 0 } }));
     const old = r.seat;
     Object.assign(r, { seat, away: 0 });
     seat.ride = r.id;
@@ -94,7 +96,20 @@ export class Riders {
     if (m.t === 'talk') return this.talk(r, 'rider');
     if (m.t === 'over') return this.hush(r, 'rider');
     if (m.t === 'tip' && r.pays && Number.isFinite(m.n)) return this.tell(r, { is: 'tip', n: Math.round(Math.max(0, Math.min(r.pays.most, m.n as number)) * 10) / 10, done: m.done === true });
+    if (m.t === 'eyes') return (seat.eyes = m.on === true), seat.eyes ? this.anew(r) : undefined;
     if (m.t === 'bye') return this.end(r, 'left');
+  }
+  /** What the page of the streamer has just been told of the cabs or the cars around it goes to the follower as well, if they see the ride. The same bytes: nothing is worked out for them. cars: that only says what has changed. */
+  sees(driver: string, what: Uint8Array, cars = false) {
+    const r = this.rides.get(driver);
+    if (!r?.seat?.eyes) return;
+    if (cars && r.gap) return this.anew(r);
+    if (r.seat.bytes(what) === false && cars) r.gap = true; // without this piece the next ones make no sense
+  }
+  private anew(r: Ride) {
+    const now = this.io.now();
+    if (now - r.anew < T.anew) return void (r.gap = true);
+    (r.anew = now), (r.gap = false), this.io.anew(r.driver);
   }
   /** And what that of the streamer says: where the ride is, and that it is over. After a change of the city it says so first. */
   driver(id: string, m: Record<string, unknown>) {
@@ -107,7 +122,7 @@ export class Riders {
     if (m.is === 'end') return this.end(r, ENDS.find((e) => e === m.why) ?? 'lost', Number.isFinite(m.fare) ? (m.fare as number) : undefined);
     if (m.is === 'pays' && r.phase === 'in' && [m.fare, m.most, m.secs].every((n) => Number.isFinite(n) && (n as number) >= 0)) return (r.pays = { fare: m.fare as number, most: m.most as number, until: this.io.now() + Math.min(PAYS, m.secs as number) * 1000 }), this.where(r);
     if (m.is !== 'hail' && m.is !== 'in') return;
-    r.phase = m.is;
+    (r.phase = m.is), (r.woman = m.woman === true);
     if (Array.isArray(m.to) && m.to.length === 2 && m.to.every(Number.isFinite)) r.to = [Math.round(m.to[0]), Math.round(m.to[1])];
     if (r.phase !== 'in') for (const who of ['driver', 'rider'] as const) this.hush(r, who);
     this.where(r);
@@ -169,7 +184,7 @@ export class Riders {
   }
   private where(r: Ride) {
     const cab = this.io.cab(r.driver);
-    r.seat?.say({ t: 'ride', phase: r.phase, licence: cab?.licence ?? 0, ...(cab?.at && { at: [Math.round(cab.at[0]), Math.round(cab.at[1]), +cab.at[2].toFixed(2)] as [number, number, number] }), ...(r.to && { to: r.to }), ...(r.pays && { pays: { fare: r.pays.fare, most: r.pays.most, secs: Math.max(0, Math.ceil((r.pays.until - this.io.now()) / 1000)) } }) });
+    r.seat?.say({ t: 'ride', phase: r.phase, licence: cab?.licence ?? 0, ...(cab?.at && { at: [Math.round(cab.at[0]), Math.round(cab.at[1]), +cab.at[2].toFixed(2)] as [number, number, number] }), ...(r.to && { to: r.to }), ...(r.woman && { woman: true as const }), ...(r.pays && { pays: { fare: r.pays.fare, most: r.pays.most, secs: Math.max(0, Math.ceil((r.pays.until - this.io.now()) / 1000)) } }) });
   }
   /** Over, for whatever reason. Their voice goes first. */
   private end(r: Ride, why: End, fare?: number) {

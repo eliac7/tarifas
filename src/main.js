@@ -21,7 +21,6 @@ import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Handbrake, Pedal } from './cab/brakes.js';
 import { Cabin, EYE, SEES } from './cab/cabin.js';
-import { Chauffeur } from './cab/chauffeur.js';
 import { MELTS } from './cab/glass.js';
 import * as flesh from './cab/flesh.js';
 import { driver } from './game/driver.js';
@@ -399,7 +398,6 @@ view.onHeavy = () => {
 /** As far as the level says while somebody waits for the city, and further once it is there. Not on a machine that has to draw fewer pixels as it is, and no longer on one that has to from now on. */
 const NEAR = Q.radius, sees = (far) => { if (about === LEVEL) Q.radius = far && Q.further && view.scale >= 0.8 ? Q.further : NEAR; };
 people.setRider(null);
-const chauffeur = globalThis.seated ? new Chauffeur(cabin.scene) : null;
 shaders();
 next('sights');
 const paving = setInterval(() => city.pave(start.x, start.z), 50);
@@ -427,6 +425,7 @@ const gleam = new Gleam(scene, city), glints = new Glints(scene, city);
 const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
+sound.small = TOUCH;
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav, pieces, car);
 
@@ -912,7 +911,7 @@ canvas.addEventListener('pointermove', (e) => {
   // iPhones with iOS 16 do not say how far a finger has moved, and a head that turns by an unknown angle sees black for good
   const dx = e.movementX ?? (drag ? e.clientX - drag.x : 0), dy = e.movementY ?? (drag ? e.clientY - drag.y : 0);
   if (drag) (drag.x = e.clientX), (drag.y = e.clientY);
-  if (!playing || !(drag || gaze.free)) return;
+  if (!(playing || ridden) || !(drag || gaze.free)) return;
   if (drag) drag.far += Math.abs(dx) + Math.abs(dy);
   turnHead(dx, dy);
 });
@@ -1050,6 +1049,9 @@ function goOn() {
 hud.onAgain = (again) => {
   void (again && was.spot ? go(was.spot, () => asItWas(was.spot)) : go(FIRST, atFirst));
 };
+
+/** A follower in the back of a streamer's cab: nobody drives here (src/seated.js). */
+const ridden = globalThis.seated ? new (await import('./ridden.js')).Ridden({ clock, licence, traffic, others, car, cabin, flash, go: (spot) => go(spot, () => Object.assign(car, spot)) }) : null;
 
 // ---- frame
 const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -1255,7 +1257,8 @@ function tick(dt, now, real = dt) {
   const movers = [...traffic.cars, ...others.solid, ...trams.solid, ...(afloat?.solid ?? []), ...street.closed.solid, ...street.police.solid, ...street.onward.solid];
   if (blind && playing && !door.open) Object.assign(input, blind.drives(dt, movers));
   const does = aid && playing && fares.done < RIDES ? aid.drives(dt, input, weather.wet, movers) : input;
-  car.update(dt, does, weather.wet, movers);
+  if (ridden) ridden.drives(dt);
+  else car.update(dt, does, weather.wet, movers);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, does), h.by && licence.ran(h);
   if (playing) street.police.witness(car.hits), dents.update(dt, car.hits, others.solid);
   if (car.pulse) playing && (sound.abs(), pad.shake(0.12, 50)), (car.pulse = false);
@@ -1267,8 +1270,8 @@ function tick(dt, now, real = dt) {
   const queued = queues(), tight = wasReady && cramped(now);
   if (wasReady) sky.waits = queued;
   view.rest(tight || (queued && entire));
-  if (!tight) city.update(car.x, car.z, dt, playing ? 1 : 3);
-  if (wasReady && playing) south.update(dt, car, fares), dytika.update(dt, car, fares);
+  if (!tight) city.update(car.x, car.z, dt, playing || (ridden && wasReady) ? 1 : 3);
+  if (wasReady && (playing || ridden)) south.update(dt, car, fares), dytika.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
@@ -1328,9 +1331,9 @@ function tick(dt, now, real = dt) {
   if (fares.ride) {
     people.setRider(fares.ride.p, -car.lateral, winter);
     sound.beside(inFront(fares.ride.p));
-    people.rides(dt, { voice: game.followers?.mouth || sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat, shows: fares.ride.shows > fares.ride.t, kept: cabin.rightBusy }, fares.ride.p.mate && fares.pair.faces(sound.mouth()));
+    people.rides(dt, { voice: game.followers?.mouth || sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat, shows: fares.ride.shows > fares.ride.t, still: fares.ride.frozen, kept: cabin.rightBusy }, fares.ride.p.mate && fares.pair.faces(sound.mouth()));
   }
-  chauffeur?.update(dt, { accel: car.accel, lateral: car.lateral, seat: car.springs.seat });
+  ridden?.update(dt, warm && wasReady);
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
 
@@ -1379,7 +1382,7 @@ clearInterval(paving); // from now on the pictures do it
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { SEES, chauffeur, get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { SEES, ridden, get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();
