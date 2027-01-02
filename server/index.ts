@@ -2,8 +2,9 @@
 // There is one for each city, and it knows only its own: CITY_ID=thessaloniki npm run city, port 5191, and its pages call /city/thessaloniki. What they share is in the database.
 import { CITY } from '#here';
 import { readFileSync } from 'node:fs';
-import { createServer, type IncomingMessage } from 'node:http';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { warn } from '../lib/alarm';
 import { came, newcomers, played, seen, shut } from '../lib/bans';
 import { passed } from '../lib/straight';
@@ -31,7 +32,7 @@ import { Cabs, older } from './cabs';
 import { Doorstep } from './doorstep';
 import { EVERY as LOOKS, Jams, type SavedJams } from './jams';
 import { type Bought, type Cab, City, type Saved, type ToPlayer, telling } from './city';
-import { lately, out, spent, tells, timed } from './parts';
+import { guarded, lately, out, spent, tells, timed } from './parts';
 import { books, fares, minute, remember, returned, shifts } from './past';
 import { beats, Quarters, quarters, steps, threads } from './quarters';
 import { Riders, type Seat } from './riders';
@@ -272,7 +273,8 @@ function web(stamp: unknown, what = WEB) {
   const until = +((typeof stamp === 'string' && signed(stamp, what)) || 0), now = Date.now();
   return until > now && until <= now + FRESH + 1000;
 }
-const server = createServer(async (req, res) => {
+const server = createServer((req, res) => guarded(answer, () => res.destroy())(req, res));
+async function answer(req: IncomingMessage, res: ServerResponse) {
   const say = (code: number, what: object = {}) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
   if (req.url === '/city') return say(200, { ...city.counts, open });
   if (req.url === '/city/open') return say(open && !closing ? 200 : 503); // for a door on another machine (deploy/caddy/Caddyfile, `far`), which sends people to whichever of several is the city. Asking changes nothing: one that waits goes on waiting
@@ -304,7 +306,7 @@ const server = createServer(async (req, res) => {
   } catch {
     say(400);
   }
-});
+}
 let own = 0; // of the open lines, those that did not come by the front
 /** Several may ask at the same time, and looking through all who are here is only worth it once. */
 let told: { at: number; what: Brief } | null = null;
@@ -314,7 +316,8 @@ function brief() {
   return (told = { at: Date.now(), what: { ...city.counts, paid: next.paid, cars, thin, next, lines: { all: lines.size, own }, blocks: jams.blocks.size, runs: RUNS } }).what;
 }
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
-server.on('upgrade', async (req, socket, head) => {
+server.on('upgrade', (req, socket, head) => guarded(upgrade, () => socket.destroy())(req, socket, head));
+async function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
   socket.on('error', () => socket.destroy());
   const refuse = (why: string) => socket.end(`HTTP/1.1 ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   // by the front with the cookie of the game, or at our own name with a pass from the web in its place (lib/straight.ts)
@@ -334,7 +337,7 @@ server.on('upgrade', async (req, socket, head) => {
     if (shown !== null) own++, ws.once('close', () => own--);
     connected(ws, id, String(req.headers['x-forwarded-for'] || ''));
   });
-});
+}
 
 function connected(ws: WebSocket, id: string, ip: string) {
   const l: Line = { ws, player: id, from: came(ip), joined: false, tokens: BURST, heard: true };
@@ -352,7 +355,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
     adverts.dial(id, false);
     city.lost(id);
   });
-  ws.on('message', timed('words', (data, binary) => {
+  ws.on('message', guarded(timed('words', (data: RawData, binary: boolean) => {
     l.heard = true;
     if (closing) return;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
@@ -394,7 +397,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
         if (yes) return come();
         city.refuse(id, until);
         void use({ turned: 1 }).catch(() => {});
-      });
+      }).catch(() => ws.terminate());
     }
     // watch: the same for /admin/wireless/said, which shows who speaks and plays nothing. No driver is told that one more hears them, and it learns when the words are there to read
     if ((t === 'listen' || t === 'watch') && !l.joined) {
@@ -438,7 +441,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
     else if (t === 'heard') adverts.heard(id, at as number);
     else if (t === 'opened') adverts.opened(id, at as number);
     else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? traffic.tail(id, n as number, back as number) : traffic.dismiss(id);
-  }));
+  }), () => ws.terminate()));
 }
 
 // ten times a second to those who drive, once a second to those who wait. Who drives hears of the cabs far away once a second as well: they are only on the map
