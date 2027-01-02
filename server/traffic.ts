@@ -211,6 +211,8 @@ export class Streets {
     this.rubbish = new Rubbish(this.flow);
     this.flow.rush = RUSH;
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
+    let told = 0;
+    this.flow.onFault = (e: Error) => void (told++ < 20 && console.warn('[city] a car could not be driven and has left the street:', e.stack)); // the first ones say it all, and the log is not endless
   }
 
   /** Whose fault it is that two cabs have run into each other. */
