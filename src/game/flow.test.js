@@ -162,6 +162,39 @@ test('buses and coaches leave a small roundabout as well, and take another way o
     assert.ok(shy < 40, `${shy} of 400 still want to go where they could not get in`);
   }
 });
+/** A street that ends at a junction from which the only way on leads back to it, and somebody who has waited there for long: so far along that the pieces behind are no longer needed when it looks for another way. */
+function round() {
+  const N = [[0, 0], [600, 0], [1200, 0], [1800, 0]], street = (a, b, pts = [N[a], N[b]].flat()) => [a, b, 1, 0, 1, 90, 50, 1, 4, pts, 15, 0, 0];
+  const town = new Nav().read({ names: [['', '']], boundary: [], nodes: N, edges: [street(0, 1), street(1, 2), street(2, 3), street(3, 3, [1800, 0, 2400, -300, 2700, 0, 2400, 300, 1800, 0])] });
+  const flow = new Flow(town, 0), [, B, C, back] = town.edges.map((e) => flow.lane(e, 1, 0)), c = flow.make(C, C.len - 4, {});
+  const T = flow.turn(C, back);
+  (c.route = [flow.turn(flow.lane(town.edges[0], 1, 0), B), B, flow.turn(B, C), C, T, back]), (c.i = 3), (c.balk = T);
+  flow.add(c);
+  const first = { c, T, t: 0, from: 0, room: 0, space: 0 };
+  flow.boxes.set(3, Object.assign(new Map(), { first }));
+  return { flow, c, T, first };
+}
+test('whoever looks for another way where the only one leads back to the same junction keeps its turn there', () => {
+  const { flow, c, T, first } = round();
+  flow.rethink(c);
+  assert.ok(c.i < 3, 'the pieces behind it are gone, or this shows nothing');
+  assert.equal(c.route[c.i + 1].to.e, T.to.e);
+  assert.equal(flow.boxes.get(3).first, first);
+  assert.equal(first.T, c.route[c.i + 1]);
+});
+for (const quick of [false, true]) test(`a car that cannot be driven leaves the street, and the others drive on${quick ? ', with the newer code' : ''}`, () => {
+  const town = lineOf(1, []), flow = new Flow(town, 0), here = [{ x: 0, z: 0, h: 0, has: 0, want: 0 }], [a, b, c] = [20, 50, 80].map((s) => put(flow, town.edges[0], 0, s, 0)), { drive } = flow, heard = [];
+  flow.quick = quick;
+  flow.drive = function (o, ...all) { if (o === b) throw new Error('no way'); return drive.call(this, o, ...all); };
+  const step = () => ((flow.time += 0.1), flow.step(0.1, here, 0));
+  assert.throws(step, /no way/, 'a test hears of it');
+  flow.onFault = (e, o) => heard.push([e.message, o]);
+  const was = [a.s, c.s];
+  for (let k = 0; k < 20; k++) step();
+  assert.deepEqual(flow.cars, [a, c]);
+  assert.deepEqual(heard, [['no way', b]]);
+  assert.ok(a.s > was[0] && c.s > was[1]);
+});
 test('a longer way round is a square only where it is one street all the way', () => {
   // Πλατεία Καραϊσκάκη is 257 metres round, and it filled up until nobody moved. Four one-way streets round a block of houses can be as long, and are none
   const N = [...Array(8)].map((_, k) => [Math.round(410 * Math.cos((-k * Math.PI) / 4)), Math.round(410 * Math.sin((-k * Math.PI) / 4))]);

@@ -261,6 +261,8 @@ export class Flow {
     this.touched = [];
     this.bends = new Array(nav.nodes.length).fill(null); // of every junction the ways through it that somebody is on
     this.onHonk = null;
+    this.onFault = null; // hears of a car that could not be driven, and of what was wrong
+    this.broken = []; // those, until the end of the step
     this.people = null; // { walkers }: those who are `on` a crossing
     this.cells = new Squares(CELL); // which cars are in which square of the city
     this.sorted = false; // is that so at this moment?
@@ -1718,14 +1720,14 @@ export class Flow {
   /** It has waited long enough to get into the street it had in mind: it takes another one, as people do. Round a square that is full to the last metre everybody waits for the one in front,
       all the way round, and only somebody who gives up and turns off makes room. */
   rethink(c) {
-    const T = c.balk, at = c.route.indexOf(T), box = this.boxes.get(T.node);
+    const T = c.balk, at = c.route.indexOf(T), box = this.boxes.get(T.node), { i } = c;
     if (at <= c.i) return;
     const turn = box?.first?.c === c ? box.first : null;
     if (turn) box.first = null;
     c.shun = id(T.to.e, T.to.dir);
     this.reroute(c, () => { c.route.length = at, this.leave(c, false), this.plan(c); });
     c.shun = null;
-    const now = c.route[at];
+    const now = c.route[at - (i - c.i)]; // `extend` also takes away what it has behind it, and then all of its way moves up. Without that one found a lane here instead of a turn: where that led back to the same junction the city stopped, with everybody in it (London, 2 January 2027)
     if (turn && now?.node === T.node && now.to.e === T.to.e && now.to.dir === T.to.dir) (turn.T = now), (box.first = turn); // there is no other way: it stays next, or the avenue took its turn from it every 20 s
   }
   /** How many seconds until the whole of c is so many metres on. Behind somebody slow it takes as long as they do. */
@@ -2192,8 +2194,9 @@ export class Flow {
       this.dt = tick + c.late;
       c.late = 0;
       c.beat = beat;
-      this.drive(c, this.dt, wet, this.afoot.near(c.x, c.z));
+      try { this.drive(c, this.dt, wet, this.afoot.near(c.x, c.z)); } catch (e) { this.fault(c, e); }
     }
+    if (this.broken.length) for (const c of this.broken.splice(0)) this.remove(c);
     if (this.pieces.size > this.many) {
       const here = new Set(cars);
       for (const box of this.boxes.values()) if (box.first && this.time - box.first.t >= TURN && !here.has(box.first.c)) box.first = null; // or a car that has left stays in memory for as long as nobody else waits there, with its way and all pieces that lie across it
@@ -2202,6 +2205,11 @@ export class Flow {
       for (const p of keep) p.hits?.clear(), p.over?.clear();
       this.many = Math.max(MANY, this.pieces.size * 1.5); // with a hundred drivers that many are in use, and to look through them at every step would double the work
     }
+  }
+  /** A mistake of ours with one car. In the city it leaves the street, and everybody else drives on: before, all of them lost their ride for it (London, 2 January 2027). Without `onFault`, as in a test, it is thrown. */
+  fault(c, e) {
+    if (!this.onFault) throw e;
+    this.broken.push(c), this.onFault(e, c);
   }
   /** Who is out of everybody's sight leaves the street. Is that so for this one? */
   vanishes(c, lost) {
@@ -2255,8 +2263,7 @@ export class Flow {
       this.dt = tick + T[r + LATE];
       T[r + LATE] = c.late = 0;
       c.beat = beat;
-      this.drive(c, this.dt, wet, this.afoot.near(c.x, c.z));
-      kept.tell(c), kept.driven(c);
+      try { this.drive(c, this.dt, wet, this.afoot.near(c.x, c.z)), kept.tell(c), kept.driven(c); } catch (e) { this.fault(c, e); }
     }
   }
   /** Is a long one in a tight corner, where its nose or its tail is in the lane beside it? Those who drive there wait until it is round. */
