@@ -13,6 +13,7 @@ export const CALL = 15; // seconds to say that they come, or somebody else is pi
 const GRACE = 3; // seconds more until we believe it: their page asks only now and then
 export const SEEN = 45; // seconds after which whoever has not asked is no longer there
 const WATCHED = 90; // the same for the page of the streamer: then the list is closed
+export const CARRY = 90; // seconds that they can carry on elsewhere with the code on their screen
 export const PLACES = 5; // they choose between so many
 const PASS = 60 * 60e3; // milliseconds that they can come back to the cab with the same pass, if their line is cut
 export const KEPT = 365; // days that it is kept who was thrown out
@@ -129,6 +130,26 @@ export async function waits(login: string, player: string, heard = true): Promis
   if (!r.open) return { is: 'out', why: 'closed' };
   if (r.state === 'wait' && !heard && (await rows(sql`update riders set state = 'mic' where id = ${r.id} and state = 'wait' returning id`)).length) r.state = 'mic', r.waiting--;
   return { is: r.state === 'wait' || r.state === 'rode' || r.state === 'mic' ? r.state : r.state === 'out' ? 'rode' : 'missed', waiting: r.waiting, name: r.name };
+}
+const idle = sql`(state in ('mic', 'wait', 'missed', 'rode') and not blocked)`;
+/** What they carry on with on their phone: their place in this one list and nothing else, for a moment. Null: there is none, or somebody has just picked them. */
+export async function carry(login: string, player: string): Promise<string | null> {
+  if (await kept(player)) return null;
+  const [r] = await rows<{ id: string; at: string }>(sql`select id, extract(epoch from joined_at)::text as at from riders where login = ${login} and player_id = ${player} and ${idle} order by joined_at desc limit 1`);
+  return r ? seal(`${r.id}_${r.at}_${Date.now() + CARRY * 1000}`, 'carry ') : null;
+}
+/** They are there. The place is now of this browser and no longer of the other, which can only have it back through Twitch. It is good once: the time at which they joined moves by a hair, and the code names that time. */
+export async function carried(login: string, key: string, player: string): Promise<'late' | 'kept' | null> {
+  const [id, at, until] = (signed(key, 'carry ') || '').split('_');
+  if (!id || !at || !(+until > Date.now())) return 'late';
+  const [r] = await rows<{ twitch: string }>(sql`select twitch_id as twitch from riders where id = ${id}::uuid and login = ${login}`);
+  if (!r) return 'late';
+  if (await kept(player, r.twitch)) return 'kept';
+  await (await db()).insert(players).values({ id: player }).onConflictDoNothing();
+  const done = await rows(sql`update riders set player_id = ${player}, state = 'mic', seen_at = now(), joined_at = joined_at + interval '1 millisecond' where id = ${id}::uuid and extract(epoch from joined_at)::text = ${at} and ${idle} returning id`);
+  if (!done.length) return 'late';
+  await rows(sql`update riders set player_id = null where player_id = ${player} and login = ${login} and id <> ${id}::uuid and not blocked returning id`); // somebody else was here before
+  return null;
 }
 /** «Έρχομαι», and where to. False: it was too late. */
 export const come = async (login: string, player: string, place: number) => !!(await rows(sql`

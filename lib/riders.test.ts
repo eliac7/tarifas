@@ -61,6 +61,37 @@ test('one of those who wait is picked, says where to, and the city knows the pas
   assert.equal((await R.look('kanali', got.ride)).picked?.state, 'comes');
 });
 
+test('somebody carries on from their phone: with their place, once, and only for a moment', async () => {
+  const f = await follower('1'), g = await follower('2'), phone = randomUUID(), other = randomUUID();
+  const key = (await R.carry('kanali', f.player))!;
+  assert.equal(encodeURI(key), key, 'it stands in an address as it is');
+  assert.equal(await R.carry('kanali', randomUUID()), null, 'who is not in the list has nothing to take along');
+  for (const bad of ['', 'x', key + 'x', key.replace(/^./, (c) => (c === 'a' ? 'b' : 'a'))]) assert.equal(await R.carried('kanali', bad, phone), 'late');
+  assert.equal(await R.carried('allo', key, phone), 'late', 'not in another list');
+  assert.equal(await R.carried('kanali', key, phone), null);
+  assert.deepEqual(await R.waits('kanali', phone, false), { is: 'mic', waiting: 1, name: 'f1' }, 'the phone is heard first as well');
+  assert.deepEqual(await R.waits('kanali', f.player), { is: 'out' }, 'and the computer has it no longer');
+  assert.equal(await R.carried('kanali', key, other), 'late', 'it was good once');
+  await R.again('kanali', phone);
+  assert.deepEqual((await R.look('kanali')).names.map(([, n]) => n), ['f1', 'f2'], 'they keep their turn');
+  assert.equal(await R.enter('kanali', { id: '1', name: 'f1' }, f.player), null);
+  assert.deepEqual([(await R.waits('kanali', phone)).is, (await R.waits('kanali', f.player)).is], ['out', 'mic'], 'through Twitch they have it back');
+
+  const late = (await R.carry('kanali', g.player))!, now = Date.now;
+  Date.now = () => now() + (R.CARRY + 1) * 1000;
+  try { assert.equal(await R.carried('kanali', late, phone), 'late'); } finally { Date.now = now; }
+  const picked = (await R.draw('kanali', 'athens', PLACES))!;
+  assert.equal(picked.name, 'f2');
+  assert.equal(await R.carried('kanali', late, phone), 'late', 'nor once they were picked'), assert.equal(await R.carry('kanali', g.player), null);
+});
+
+test('whoever is off the wireless does not get back their voice with a phone', async () => {
+  const f = await follower('1'), key = (await R.carry('kanali', f.player))!;
+  await settle({ quiet: { [f.player]: Date.now() + 60e3 } });
+  assert.equal(await R.carry('kanali', f.player), null), assert.equal(await R.carried('kanali', key, randomUUID()), 'kept');
+  await settle({ quiet: {} });
+});
+
 test('nobody is picked before their page has heard them speak, and a page that was loaded anew has to hear them again', async () => {
   const player = randomUUID();
   assert.equal(await R.enter('kanali', { id: '1', name: 'f1' }, player), null);

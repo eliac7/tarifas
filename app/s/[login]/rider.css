@@ -56,3 +56,7 @@ button:disabled { opacity: .4; cursor: default; }
 .folk input { position: absolute; opacity: 0; }
 .folk img { display: block; width: 100%; height: auto; }
 .folk small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.phone { display: none; gap: 9px; justify-items: center; }
+@media (hover: hover) and (pointer: fine) { .phone { display: grid; } }
+.phone svg { width: min(100%, 250px); border-radius: 5px; background: #fff; }
+.phone p { text-align: center; }
