@@ -116,7 +116,8 @@ import { turn } from './side.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
-const ALONE = (DEBUG && params.has('alone')) || !!window.trying; // for tests, and for who only tries the first ride (trying.js): no city server, no other players
+const flying = process.env.NODE_ENV === 'development' && params.has('fly');
+const ALONE = flying || (DEBUG && params.has('alone')) || !!window.trying; // for tests, and for who only tries the first ride (trying.js): no city server, no other players
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
 try { localStorage.removeItem('tarifas-helps'); } catch {} // how often they had asked «Πού στρίβω;», which was counted until 1 January 2027
@@ -142,7 +143,7 @@ const hud = new Hud(root);
 let helm = () => {}; // until there is a shift nobody steers. Whoever presses a button of their controller while the page loads is heard before what this says further down
 hear();
 const pad = (hud.pad = new Pad({ used: () => (record.input = performance.now()), first: (what) => (record.note('pad', what), helm()) })); // it works in the menu already
-const was = recall(); // the shift to go back to, if there is one
+const was = flying ? null : recall(); // the shift to go back to, if there is one
 hud.onUse = (what) => (what === 'sale deal' ? record.note('less', { opened: true }) : record.use(what));
 hud.onPress = (fit) => {
   if (!fit && !ALONE) identify();
@@ -163,14 +164,14 @@ hud.onUpdate = () => {
 };
 hud.onFollows = () => follow.seen('load');
 hud.onFollow = (at) => follow.open(at);
-hud.menu((again) => enter(again), was);
-if (goesOn) void hud.mn.press(true);
+if (!flying) hud.menu((again) => enter(again), was);
+if (!flying && goesOn) void hud.mn.press(true);
 let onWay = () => !!hud.mn?.going; // on the road or in the queue, or on the way there
 // what they have, of which our server keeps the copy that counts. If that is another one than here, the page has read the wrong one and starts over: hardly ever, and before anybody drives
 const save = new Save({ still: () => !!hud.mn, onTake: (why) => restart(why, onWay()), onMoved: () => restart('moved'), onGive: gives });
 /** Things for the cab, from us. */
 function gives(ids) { const fresh = bought.given(ids); garage.given(fresh); if (fresh.length) hud.toast(`Καινούργιο στο ταξί σας: ${fresh.map(called).join(', ')}`, 6); }
-void save.begin();
+if (!flying) void save.begin();
 hud.moves = new Moves(save);
 /** Somebody chooses the graphics, or leaves them to us again. What stands in the streets is made for one level: for another the page starts over, and they go on where they were. */
 const picture = { hold: () => false, keep() {} }; // hold(on): the level stays as it is, only from now on with all that belongs to it, or again with as much as goes. keep(): the shift, as it is now. Both further down, once there is a game
@@ -194,7 +195,14 @@ snow.on = snowy(clock.now);
 /** How much of the start is behind us: what has come down, the streets nearby, and the graphics card. Each by about as long as it takes. */
 const share = () => 0.35 * arriving.share + 0.03 * Math.min(5, Object.keys(took).length) + 0.1 * nearby + 0.4 * steps.share;
 let nearby = 0;
-const meter = setInterval(() => hud.progress(Math.min(0.99, share())), 200);
+const loading = flying && document.getElementById('fly-loading');
+const meter = setInterval(() => {
+  const progress = Math.min(0.99, share());
+  if (!loading) return hud.progress(progress);
+  const bar = loading.querySelector('progress');
+  bar.value = Math.max(bar.value, Math.floor(progress * 100));
+  loading.querySelector('span').textContent = 'Φόρτωση ' + bar.value + '%';
+}, 200);
 
 let canvas = document.getElementById('view');
 /** The page cannot become a game: it says so, and nothing further down runs. */
@@ -528,7 +536,8 @@ hud.onAnswer = (i) => fares.answers.give(i, 'button');
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 others.onPalm = (c) => street.palms.show(c);
-const away = (c) => Math.hypot(c.x - car.x, c.z - car.z);
+let fly;
+const away = (c) => Math.hypot(c.x - (fly?.eye ?? car).x, c.z - (fly?.eye ?? car).z);
 (traffic.onHonk = (c) => sound.toot(away(c))), (others.onHorn = (c) => sound.honks(c, away(c)));
 const shouts = new Shouts(TALK.english);
 people.onScare = (p) => {
@@ -855,6 +864,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyO') hud.visit();
 });
 addEventListener('keyup', (e) => {
+  if (flying) return;
   if (e.code === 'KeyH') sound.horn(false);
   if (e.code === 'Space') fares.talk.release(true);
 }, true); // also when it is let go in a text field, see ui/held.js
@@ -971,11 +981,12 @@ const newer = (game.newer = new Newer({
   where: moment,
 }));
 hud.onNewer = (what) => newer[what]();
-newer.start();
+if (!flying) newer.start();
 const livelier = (game.livelier = new Livelier({ where: moment, here: () => (licence.state === 'drive' && !window.trying ? here() : null), show: (to) => hud.livelier(to), go: crossing, note: (what) => record.note('other city', { from: here(), livelier: true, ...what }) }));
 hud.onLivelier = (what) => livelier[what]();
-livelier.start();
+if (!flying) livelier.start();
 function enter(again) {
+  if (flying) return;
   remember(CITY.id); // the page of the game opens here the next time
   sound.start();
   void (touch ? settle() : resume()); // while the tap is fresh
@@ -1241,11 +1252,47 @@ function garaged(dt, now) {
   own.update(dt, playing);
   if (!paying()) view.render(dt, mirror);
 }
+if (process.env.NODE_ENV === 'development' && flying) {
+  const { flight } = await import('./dev/fly.js');
+  fly = flight({ canvas, map, city, car, sound, id: CITY.id, inTown, toSouth, pieces, landmarks, skyline: Q.skyline, traffic, people, stats, turn });
+}
+
+function flyFrame(dt, now) {
+  const eye = fly.update(dt, now, camera);
+  const queued = queues();
+  sky.waits = queued;
+  view.rest(queued && entire);
+  // During a jump the old view must not evict the destination being prepared.
+  if (!fly.waiting) {
+    south.update(dt, eye, {});
+    dytika.update(dt, eye, {});
+    pieces.update(eye, false);
+  }
+  city.update(eye.x, eye.z, dt, 1);
+  traffic.update(dt, eye, weather.wet, U.night.value, clock.hour, clock.frame / 1000);
+  signals.update(traffic.time, eye.x, eye.z);
+  glints.update(traffic.time);
+  trams.update(dt, eye, traffic.time, sound, 0);
+  afloat?.update(dt, eye, traffic.time, ashore, clock.hour);
+  metro.trains.update(eye.x, eye.z, traffic.time);
+  people.update(dt, eye, weather.rain);
+  weather.update(dt, eye, sky);
+  sky.set(clock.hour, weather.cover);
+  gleam.update(camera, [traffic.seenNow ?? traffic.cars, traffic.others], signals, false);
+  city.coast?.sea.shine(camera, city.around(eye.x, eye.z, 300), dt);
+  if (map.open) map.update([]);
+  if (queued) return;
+  sunlight();
+  renderer.info.reset();
+  view.render(dt, mirror);
+}
+
 /** dt: seconds that the city goes on by. A picture that took long would be a jump, so on a slow machine it goes on more slowly. real: by the clock on the wall, for what is counted of the player. */
 function tick(dt, now, real = dt) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
   nav.tell(clock.moment);
+  if (fly && wasReady) return flyFrame(dt, now);
   if (wasReady && shop.garaged !== parked) parks(!parked);
   if (parked) return garaged(dt, now);
   input.hand = false;
@@ -1258,7 +1305,7 @@ function tick(dt, now, real = dt) {
   if (blind && playing && !door.open) Object.assign(input, blind.drives(dt, movers));
   const does = aid && playing && fares.done < RIDES ? aid.drives(dt, input, weather.wet, movers) : input;
   if (ridden) ridden.drives(dt);
-  else car.update(dt, does, weather.wet, movers);
+  else if (!flying) car.update(dt, does, weather.wet, movers);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, does), h.by && licence.ran(h);
   if (playing) street.police.witness(car.hits), dents.update(dt, car.hits, others.solid);
   if (car.pulse) playing && (sound.abs(), pad.shake(0.12, 50)), (car.pulse = false);
@@ -1284,6 +1331,7 @@ function tick(dt, now, real = dt) {
       clearInterval(meter);
       hud.slow(false);
       const still = document.getElementById('still'); // the picture of a street has done its work
+      if (loading) loading.hidden = true;
       still?.classList.add('off'), setTimeout(() => still?.remove(), 1300);
       // This runs once for each place, and whoever the city has sent elsewhere waits for `licence.ready()`: no step may keep the next one from happening (25 Dec: an error in the road sign left them at 99 % for good)
       const step = (does) => {
@@ -1293,15 +1341,21 @@ function tick(dt, now, real = dt) {
           record.fault('start', e);
         }
       };
-      step(() => street.onward.open());
+      if (!fly) step(() => street.onward.open());
       step(() => next('drive'));
       step(() => (stood.end(), made && made.end()));
       step(() => door.open || (hud.ready(), record.note('ready', { ...took, ...silent(), ...stood.tell(), ...(made && made.tell()), built: { ...built, ...city.when } })));
-      step(() => licence.ready());
+      if (!fly) step(() => licence.ready());
       through(bringRest?.(worlds, says ? settled : stands).then((more) => (entire = true, record.note('whole', { ms: Math.round(performance.now() - now), ...more })))), (bringRest = null);
       pieces.calm = landmarks.calm = city.far.calm = true;
       city.sx = NaN; // what else one sees from here can come now
       sees(true);
+      if (fly) {
+        cabin.scene.visible = false;
+        fly.start();
+        void sure(() => pieces.rest(), (e) => record.fault('loading', e));
+        return;
+      }
       void map.fetch(map.about(car));
       for (const work of unhurried.splice(0)) void sure(work, (e) => record.fault('loading', e));
       if (!/least|bare/.test(LEVEL)) people.passenger.load().catch((e) => record.fault('loading', e.message));
@@ -1353,7 +1407,7 @@ function tick(dt, now, real = dt) {
   freddo.update(dt, playing);
   dial.update(dt, playing);
   moutza.update(dt, playing);
-  sound.update(car, input.gas, weather.felt, weather.wet, weather.lie);
+  if (!flying) sound.update(car, input.gas, weather.felt, weather.wet, weather.lie);
 
   spared('street', kerb, dt);
   if (queued) return;

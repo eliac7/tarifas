@@ -706,7 +706,7 @@ export class PaperMap {
   }
   /** Roughly where they are, a circle. None on the first map of a shift and with a GPS, which both show the cab itself, nor on the one in /admin. */
   where() {
-    return this.car && !this.guide && !this.here ? (this.ring = around(this.car, this.ring)) : null;
+    return this.car && !this.onInspect && !this.guide && !this.here ? (this.ring = around(this.car, this.ring)) : null;
   }
   /** Without a ride it opens on the part of the city they are in. As long as they stay in it, it stays as they left it, unless they are in another circle by now and it lies out of sight. */
   turn() {
@@ -736,6 +736,7 @@ export class PaperMap {
   /** A tap on the paper. With a GPS and nobody in the back that is where it leads to, and a tap on the pin takes it out again. */
   pin(u, v) {
     const { guide, view } = this, box = this.c.getBoundingClientRect(), x = view.x + (turn() * (u - box.x - box.width / 2)) / view.k, z = view.z + (v - box.y - box.height / 2) / view.k;
+    if (this.onInspect) return this.onInspect(x, z);
     if (this.here) return;
     this.note = lost(guide);
     if (this.note) return this.draw();
@@ -853,7 +854,7 @@ export class PaperMap {
     }
     g.font = `800 13px ${FONT}`;
     for (const c of pals) plate(c, true);
-    if (this.guide && !this.here) cab(g, turn() * (this.car.x - x) * k + W / 2, (this.car.z - z) * k + H / 2, this.car.h, 0.7); // it knows where it is
+    if ((this.guide || this.onInspect) && !this.here) cab(g, turn() * (this.car.x - x) * k + W / 2, (this.car.z - z) * k + H / 2, this.car.h, 0.7); // it knows where it is
   }
   /** What the GPS has in mind, in pen: the way, and the pin that the driver has put there. */
   way(g, X, Z) {
@@ -951,12 +952,13 @@ export class PaperMap {
       g.fillStyle = colour;
       g.fillText(t, from, low);
     };
-    if (this.guide?.free && !this.guide.goal && !this.pinned) say('Πατήστε όπου θέλετε να σας πάει το GPS', one, PEN);
+    if (this.onInspect) say('Κλικ για μετάβαση · M για κλείσιμο', one, PEN);
+    else if (this.guide?.free && !this.guide.goal && !this.pinned) say('Πατήστε όπου θέλετε να σας πάει το GPS', one, PEN);
     // the circle is only roughly where they are, while the others show up with a number. Whoever looks at the one in /admin is not on it
     // and how one gets a GPS is what drivers ask each other most of all. Upright, a phone has room for the short of it
     // With only one kind of place on the map neither is said: the signs would lie on the words
     if (this.note) say(this.note, one, HERE);
-    else if (!only && this.car && !this.guide && !this.here) say(W > 620 ? `Πού ακριβώς είστε το δείχνει το GPS. Το πουλάνε τα γκαράζ, ${PRICES.gps} €` : `Το GPS δείχνει πού ακριβώς: ${PRICES.gps} €, στα γκαράζ`, one, '#16150f');
+    else if (!only && this.car && !this.onInspect && !this.guide && !this.here) say(W > 620 ? `Πού ακριβώς είστε το δείχνει το GPS. Το πουλάνε τα γκαράζ, ${PRICES.gps} €` : `Το GPS δείχνει πού ακριβώς: ${PRICES.gps} €, στα γκαράζ`, one, '#16150f');
     if (!only && this.known.on.size && this.known.ready) {
       const { n, of } = this.known;
       const many = n === 1 ? 'ένας δρόμος' : `${n} δρόμοι`;

@@ -695,7 +695,7 @@ export class View {
     }
     const part = whole && !this.film ? this.costs?.part : null, twice = (what, draw) => (part === what && (draw(), this.send()), draw());
     if (part === 'shadows') for (const l of [...this.csm.lights, this.cabinSun]) if (l) l.shadow.needsUpdate = false;
-    const mirror = this.cabin && part !== 'mirror' && (spare ? turn === 3 : turn % (often ? 2 : 3) === 0), side = this.round && (first || (often ? turn === 1 || turn === 3 : turn === 2 || (turn === 4 && !spare)));
+    const mirror = this.cabin?.visible && part !== 'mirror' && (spare ? turn === 3 : turn % (often ? 2 : 3) === 0), side = this.round && (first || (often ? turn === 1 || turn === 3 : turn === 2 || (turn === 4 && !spare)));
     if (mirror || side) {
       // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
       const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;

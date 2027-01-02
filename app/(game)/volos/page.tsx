@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Asked }) {
   return (
     <>
       <canvas id="view" />
-      <Still street={{ wide, tall }} feast={{ wide: festiveWide, tall: festiveTall }} behind={{ wide: behindWide, tall: behindTall }} alt="Ταρίφας: πίσω από το τιμόνι ενός ταξί στην παραλία του Βόλου" />
+      <Still flying={process.env.NODE_ENV === 'development' && (await searchParams).fly !== undefined} street={{ wide, tall }} feast={{ wide: festiveWide, tall: festiveTall }} behind={{ wide: behindWide, tall: behindTall }} alt="Ταρίφας: πίσω από το τιμόνι ενός ταξί στην παραλία του Βόλου" />
       <div id="ui">
         <main className="early" style={COLOURS}>
           <h1>{NAME}</h1>
