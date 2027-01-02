@@ -20,7 +20,7 @@ import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Handbrake, Pedal } from './cab/brakes.js';
-import { Cabin, EYE } from './cab/cabin.js';
+import { Cabin, EYE, SEES } from './cab/cabin.js';
 import { MELTS } from './cab/glass.js';
 import * as flesh from './cab/flesh.js';
 import { driver } from './game/driver.js';
@@ -425,6 +425,7 @@ const gleam = new Gleam(scene, city), glints = new Glints(scene, city);
 const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
+sound.small = TOUCH;
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav, pieces, car);
 
@@ -910,7 +911,7 @@ canvas.addEventListener('pointermove', (e) => {
   // iPhones with iOS 16 do not say how far a finger has moved, and a head that turns by an unknown angle sees black for good
   const dx = e.movementX ?? (drag ? e.clientX - drag.x : 0), dy = e.movementY ?? (drag ? e.clientY - drag.y : 0);
   if (drag) (drag.x = e.clientX), (drag.y = e.clientY);
-  if (!playing || !(drag || gaze.free)) return;
+  if (!(playing || ridden) || !(drag || gaze.free)) return;
   if (drag) drag.far += Math.abs(dx) + Math.abs(dy);
   turnHead(dx, dy);
 });
@@ -1049,8 +1050,11 @@ hud.onAgain = (again) => {
   void (again && was.spot ? go(was.spot, () => asItWas(was.spot)) : go(FIRST, atFirst));
 };
 
+/** A follower in the back of a streamer's cab: nobody drives here (src/seated.js). */
+const ridden = globalThis.seated ? new (await import('./ridden.js')).Ridden({ clock, licence, traffic, others, car, cabin, flash, go: (spot) => go(spot, () => Object.assign(car, spot)) }) : null;
+
 // ---- frame
-const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+const ASIDE = globalThis.seated?.yaw ?? 0, eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
@@ -1157,9 +1161,9 @@ function towards(p) {
 }
 /** Where the driver's eyes are, and all that depends on it. car, gaze: ours, or those of a film (src/clip). */
 function look(dt, now, car, gaze) {
-  eul.set(gaze.pitch - car.accel * 0.0015, -Math.PI / 2 + gaze.yaw, car.lateral * -0.0018);
+  eul.set(gaze.pitch - car.accel * 0.0015, -Math.PI / 2 + gaze.yaw + ASIDE, car.lateral * -0.0018);
   local.setFromEuler(eul);
-  eye.copy(EYE);
+  eye.copy(SEES);
   eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
   eye.y -= car.springs.seat; // pressed into the seat in a dip, and a little out of it over a crest
   eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
@@ -1253,7 +1257,8 @@ function tick(dt, now, real = dt) {
   const movers = [...traffic.cars, ...others.solid, ...trams.solid, ...(afloat?.solid ?? []), ...street.closed.solid, ...street.police.solid, ...street.onward.solid];
   if (blind && playing && !door.open) Object.assign(input, blind.drives(dt, movers));
   const does = aid && playing && fares.done < RIDES ? aid.drives(dt, input, weather.wet, movers) : input;
-  car.update(dt, does, weather.wet, movers);
+  if (ridden) ridden.drives(dt);
+  else car.update(dt, does, weather.wet, movers);
   if (playing) for (const h of car.hits) sound.crash(h.force), pad.shake(h.force / 9), record.hit(h, car, does), h.by && licence.ran(h);
   if (playing) street.police.witness(car.hits), dents.update(dt, car.hits, others.solid);
   if (car.pulse) playing && (sound.abs(), pad.shake(0.12, 50)), (car.pulse = false);
@@ -1265,8 +1270,8 @@ function tick(dt, now, real = dt) {
   const queued = queues(), tight = wasReady && cramped(now);
   if (wasReady) sky.waits = queued;
   view.rest(tight || (queued && entire));
-  if (!tight) city.update(car.x, car.z, dt, playing ? 1 : 3);
-  if (wasReady && playing) south.update(dt, car, fares), dytika.update(dt, car, fares);
+  if (!tight) city.update(car.x, car.z, dt, playing || (ridden && wasReady) ? 1 : 3);
+  if (wasReady && (playing || ridden)) south.update(dt, car, fares), dytika.update(dt, car, fares);
   if (wasReady) pieces.update(car, !playing || fares.ride || fares.bound);
   else if (!going) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
@@ -1328,6 +1333,7 @@ function tick(dt, now, real = dt) {
     sound.beside(inFront(fares.ride.p));
     people.rides(dt, { voice: game.followers?.mouth || sound.mouth(), heard: sound.listening, mood: fares.ride.mood, accel: car.accel, lateral: car.lateral, seat: car.springs.seat, shows: fares.ride.shows > fares.ride.t, still: fares.ride.frozen, kept: cabin.rightBusy }, fares.ride.p.mate && fares.pair.faces(sound.mouth()));
   }
+  ridden?.update(dt, warm && wasReady);
   weather.update(dt, car, sky);
   sky.set(clock.hour, weather.cover);
 
@@ -1335,9 +1341,9 @@ function tick(dt, now, real = dt) {
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
   const byHand = drag || gaze.free || gaze.stick, want = gaze.glance ? gaze.glance : byHand ? gaze.ty : towards(street.shows);
   gaze.to += (want - gaze.to) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag || gaze.stick ? 9 : 4));
-  gaze.yaw = gaze.to + turning.update(dt, car) * Math.max(0, 1 - Math.abs(gaze.to) * 3); // whoever looks to the side is not looking where the cab goes
+  gaze.yaw = gaze.to + (ridden ? 0 : turning.update(dt, car)) * Math.max(0, 1 - Math.abs(gaze.to) * 3); // whoever looks to the side is not looking where the cab goes
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
-  view.see(playing ? WIDTHS[sight.wide] : 1); // the first page shows the street as its own picture does, with the boards in their places
+  view.see(playing ? WIDTHS[sight.wide] : globalThis.seated?.sees ?? 1); // the first page shows the street as its own picture does, with the boards in their places
   look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
   boards.update();
@@ -1376,7 +1382,7 @@ clearInterval(paving); // from now on the pictures do it
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
+  window.dbg = { SEES, ridden, get aid() { return aid; }, get afloat() { return afloat; }, raise: () => afloat?.open(traffic.time), blind, set, took, petrol, better, inside: boards, own, bought, garage, salons, shop, others, trams, metro, licence, door, first, follow, updates, top, last, was, smoke, freddo, dial, moutza, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, gleam, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, pieces, south, start: enter, go };
 }
 
 shaders();

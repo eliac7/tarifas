@@ -9,14 +9,14 @@ const PIECE = new Uint8Array(404).fill(4), PASS: Pass = { ride: 'r1', driver: 's
 
 /** A city with one cab, and everything that it was told. */
 function town() {
-  const o = { at: 1e6, on: true, cab: true, quiet: {} as Record<string, number>, told: [] as ToDriver[], heard: [] as Uint8Array[], spoke: [] as Spoken[], ended: [] as [string, boolean][] };
+  const o = { at: 1e6, on: true, cab: true, quiet: {} as Record<string, number>, told: [] as ToDriver[], heard: [] as Uint8Array[], spoke: [] as Spoken[], ended: [] as [string, boolean][], anew: 0 };
   const riders = new Riders({
-    now: () => o.at, tell: (_, m) => void o.told.push(m), bytes: (_, b) => void o.heard.push(b), cab: () => (o.cab ? { licence: 42, at: [10, 20, 1] } : null), on: () => o.on, taped: () => false,
+    now: () => o.at, tell: (_, m) => void o.told.push(m), bytes: (_, b) => void o.heard.push(b), cab: () => (o.cab ? { licence: 42, at: [10, 20, 1] } : null), on: () => o.on, taped: () => false, anew: () => void o.anew++,
     quiet: (id) => o.quiet[id] || 0, spoke: (s) => void o.spoke.push(s), ended: (ride, thrown) => void o.ended.push([ride, thrown]),
   });
   const seat = (player = 'follower') => {
-    const s = { said: [] as ToRider[], bytes: [] as Uint8Array[], closed: false };
-    return Object.assign(s, { seat: { player, say: (m) => void s.said.push(m), bytes: (b) => void s.bytes.push(b), close: () => void (s.closed = true) } as Seat });
+    const s = { said: [] as ToRider[], bytes: [] as Uint8Array[], closed: false, full: false };
+    return Object.assign(s, { seat: { player, say: (m) => void s.said.push(m), bytes: (b) => !s.full && !!s.bytes.push(b), close: () => void (s.closed = true) } as Seat });
   };
   /** Both are in the cab. */
   const ride = () => {
@@ -148,4 +148,33 @@ test('at the end the follower sets the tip, never above the most, while both sti
   for (const n of [Number.NaN, '4', null]) riders.rider(f.seat, { t: 'tip', n, done: true });
   assert.equal(o.told.length, many);
   riders.rider(f.seat, { t: 'tip', n: 4, done: true }), assert.deepEqual(o.told.at(-1), { t: 'rider', ride: 'r1', is: 'tip', n: 4, done: true });
+});
+
+test('a follower who sees the ride hears what the page of the streamer hears, and nobody who did not ask', () => {
+  const { o, riders, ride } = town(), f = ride(), news = new Uint8Array([3, 1]), cars = new Uint8Array([2, 0]);
+  riders.sees('streamer', news), riders.sees('somebody', news);
+  assert.deepEqual([f.bytes.length, o.anew], [0, 0]);
+  riders.rider(f.seat, { t: 'eyes', on: true });
+  assert.equal(o.anew, 1, 'from here on they hear only what changes: so once of all cars');
+  riders.sees('streamer', news), riders.sees('streamer', cars, true);
+  assert.deepEqual(f.bytes, [news, cars]);
+  riders.rider(f.seat, { t: 'eyes', on: false }), riders.sees('streamer', news);
+  assert.equal(f.bytes.length, 2);
+});
+
+test('a follower whose line was full for a moment hears of all cars again, but not at every step', () => {
+  const { o, riders, ride } = town(), f = ride(), cars = new Uint8Array([2, 0]);
+  riders.rider(f.seat, { t: 'eyes', on: true });
+  (f.full = true), riders.sees('streamer', cars, true), (f.full = false);
+  riders.sees('streamer', cars, true);
+  assert.deepEqual([f.bytes.length, o.anew], [0, 1], 'what has changed makes no sense without the piece before');
+  (o.at += T.anew), riders.sees('streamer', cars, true), riders.sees('streamer', cars, true);
+  assert.deepEqual([f.bytes.length, o.anew], [1, 2]);
+});
+
+test('the follower reads whether a woman drives, and the taximeter', () => {
+  const { riders, ride } = town(), f = ride(), said = () => (f.said.at(-1) as { woman?: boolean }).woman;
+  assert.equal(said(), undefined);
+  riders.driver('streamer', { ride: 'r1', is: 'in', to: [500, 600], woman: true, meter: 4.35 });
+  assert.deepEqual([said(), (f.said.at(-1) as { meter?: number }).meter], [true, 4.35]);
 });

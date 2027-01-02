@@ -129,6 +129,7 @@ const riders = new Riders({
   now: Date.now,
   tell: (id, m) => post(here.get(id), JSON.stringify(m)),
   bytes: (id, b) => { const ws = here.get(id)?.ws; if (ws?.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(b); },
+  anew: (id) => traffic.forget(id),
   cab: (id) => { const p = city.people.get(id); return p?.state === 'drive' && !p.lost ? { licence: p.licence, at: p.at } : null; },
   on: () => city.settings.riders === 'on' && !!city.settings.radio && city.settings.moderate,
   taped: () => !!city.settings.tape,
@@ -368,7 +369,7 @@ function connected(ws: WebSocket, id: string, ip: string) {
     if (t === 'rider' && here.get(id) === l) return riders.driver(id, m as Record<string, unknown>);
     if (t === 'sit' && !l.joined) { // a follower whom a streamer has picked up. They are not in the city: no licence, no place in the queue
       l.joined = true;
-      const pass = ridden((m as { pass?: unknown }).pass), seat: Seat = { player: id, say: (w) => post(l, JSON.stringify(w)), bytes: (b) => { if (ws.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(b); }, close: () => ws.close(1000) };
+      const pass = ridden((m as { pass?: unknown }).pass), seat: Seat = { player: id, say: (w) => post(l, JSON.stringify(w)), bytes: (b) => { const good = ws.readyState === 1 && ws.bufferedAmount < SLOW; if (good) ws.send(b), out('riders', b.length); return good; }, close: () => ws.close(1000) };
       if (!pass) return post(l, JSON.stringify({ t: 'end', why: 'lost' })), ws.close(1000);
       if (riders.sit(seat, pass, (m as { as?: unknown }).as)) l.seat = seat;
       return;
@@ -447,7 +448,7 @@ const go = steps((now) => traffic.tick(now, city.wheels()), () => {
   if (many > 1) health.step();
   const to = new Map([...here].filter(([, l]) => l.ws.readyState === 1 && l.ws.bufferedAmount <= SLOW));
   // it comes a moment later: whoever is there from another page by then has heard nothing yet, and begins with the next one
-  void traffic.tell([...to.keys()], (id, cars) => { if (open && here.get(id) === to.get(id) && to.get(id)!.ws.readyState === 1) to.get(id)!.ws.send(cars), out('cars', cars.length); });
+  void traffic.tell([...to.keys()], (id, cars) => { if (open && here.get(id) === to.get(id) && to.get(id)!.ws.readyState === 1) to.get(id)!.ws.send(cars), out('cars', cars.length), riders.sees(id, cars, true); });
 });
 const places = new Cabs();
 let beat = 0, away = 0; // away: until when most of those who drive may still be on their way here from the city before
@@ -468,6 +469,7 @@ beats(STEP, () => {
   for (const [id, l] of on) {
     const p = city.people.get(id), drives = p?.state === 'drive', said = short(l) ? places.tell(drives ? p.at : null, l.k!, drives) : beat % 10 === 0 ? text(p) : drives ? (l.near ? few(id, p) : text(p)) : '';
     if (said) l.ws.send(said), out('cabs', said.length);
+    if (said && typeof said !== 'string') riders.sees(id, said);
   }
   spent('cabs', from);
   const then = performance.now();
@@ -491,10 +493,10 @@ setInterval(() => {
   }
 }, SILENCE);
 
-// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_MEMBERS=1: only whoever has a pass drives. CITY_RAMMING=1: with what comes of driving into others. CITY_ADDRESS=2: so many without a pass from one address. CITY_VETERANS=1: all who drive have the third channel of the radio. CITY_RAMMING=1: whoever keeps driving into others is put out (server/rams.ts). CITY_TELLS=10: says every ten seconds how it is doing (server/parts.ts). CITY_HOUR=18.5, CITY_FULL=1: the traffic of that hour all the time, and none of it left out however late the city is (server/traffic.ts).
+// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio. CITY_RIDERS=1, and that one too: followers ride along. CITY_MEMBERS=1: only whoever has a pass drives. CITY_RAMMING=1: with what comes of driving into others. CITY_ADDRESS=2: so many without a pass from one address. CITY_VETERANS=1: all who drive have the third channel of the radio. CITY_RAMMING=1: whoever keeps driving into others is put out (server/rams.ts). CITY_TELLS=10: says every ten seconds how it is doing (server/parts.ts). CITY_HOUR=18.5, CITY_FULL=1: the traffic of that hour all the time, and none of it left out however late the city is (server/traffic.ts).
 tells(() => { const { each, step, cars, busy } = traffic.since(); return { driving: city.counts.driving, waiting: city.counts.waiting, cars, thin: Math.round(traffic.state.thin * 100) / 100, step, each, busy }; });
-const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS, CITY_RAMMING, CITY_ADDRESS } = process.env;
-if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || CITY_RAMMING || CITY_ADDRESS) city.change({ ...city.settings, ...(CITY_RAMMING && { ramming: 'on' as const }), licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS, perAddress: +CITY_ADDRESS! || 0 });
+const { CITY_LICENCES, CITY_RADIO, CITY_MEMBERS, CITY_VETERANS, CITY_RAMMING, CITY_ADDRESS, CITY_RIDERS } = process.env;
+if (CITY_LICENCES || CITY_RADIO || CITY_MEMBERS || CITY_RAMMING || CITY_ADDRESS) city.change({ ...city.settings, ...(CITY_RIDERS && { riders: 'on' as const, moderate: true }), ...(CITY_RAMMING && { ramming: 'on' as const }), licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0, members: !!CITY_MEMBERS, perAddress: +CITY_ADDRESS! || 0 });
 if (CITY_VETERANS) setInterval(() => city.veterans(city.younger), 1000);
 if (key('DATABASE_URL')) {
   let last = Promise.resolve(), next: Promise<void> | null = null; // however many ask while one look goes on, one more is enough for all of them

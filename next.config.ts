@@ -56,7 +56,9 @@ export default function config(phase: string): NextConfig {
       { source: '/songs/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }] },
       ...small.map((ask) => ({ ...ask, headers: [{ key: 'Content-Encoding', value: 'br' }] })),
       ...small.map(({ source }) => ({ source, headers: [{ key: 'Vary', value: 'Accept-Encoding' }] })),
-      { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
+      { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
+      { source: '/:path*', missing: [{ type: 'query', key: 'seat' }], headers: [{ key: 'X-Frame-Options', value: 'DENY' }] },
+      { source: '/:path*', has: [{ type: 'query', key: 'seat' }], headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }] }, // the ride as a follower sees it, in a frame on our own page (src/seated.js)
       { source: '/admin/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }] },
     ],
   };

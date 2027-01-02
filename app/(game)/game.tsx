@@ -9,9 +9,12 @@ const APPS = /(iPhone|iPad|Android).*Instagram/, TRY = /(iPhone|iPad).*Twitter/;
 const trial = () => new URLSearchParams(location.search).get('try');
 const out = (me = navigator.userAgent) => APPS.test(me) || (TRY.test(me) && new URLSearchParams(location.search).has('browser'));
 
+/** The ride as a follower in the back sees it, in a frame on their own page (src/seated.js). */
+const back = () => window.parent !== window && new URLSearchParams(location.search).has('seat');
+
 /** Starts the game in the page's own canvas. It is plain JavaScript and runs once; React only delivers the page. */
 export function Game({ city }: { city: keyof typeof GAME }) {
   const play = GAME[city];
-  useEffect(() => void (trial() ? import('../../src/trying.js').then(({ trying }) => trying(trial()!, window, new URLSearchParams(location.search).get('guest'))).then(play) : out() ? import('../../src/ui/shut.js').then(({ shut }) => shut()).then(play) : play()), [play]);
+  useEffect(() => void (back() ? import('../../src/seated.js').then(({ seat, sit }) => { const at = seat(); if (at) sit(at); }).then(play) : trial() ? import('../../src/trying.js').then(({ trying }) => trying(trial()!, window, new URLSearchParams(location.search).get('guest'))).then(play) : out() ? import('../../src/ui/shut.js').then(({ shut }) => shut()).then(play) : play()), [play]);
   return null;
 }

@@ -4,14 +4,16 @@ import type { Waiting } from '@/lib/riders';
 import type { Pays } from '@/server/riders';
 import { FOLK, one } from '@/src/game/folk.js';
 import { STARS } from '@/src/game/riders.js';
+import { useBack } from './back';
 import { Line, type Ride } from './line';
 import { type Deaf, Trial, deaf as reason, microphone } from './mic';
 import type { Small } from './map';
+import { AT, Phone } from './phone';
 
 const EVERY = 4000, SOON = 1000, MOST = 20_000; // milliseconds between two questions, while they have to answer, and after many that went wrong
 const NO: Record<string, string> = {
   off: 'Οι κούρσες με followers είναι κλειστές αυτή τη στιγμή.', closed: 'Η λίστα είναι κλειστή. Ανοίγει όσο ο streamer είναι live.', full: 'Η λίστα γέμισε. Δοκιμάστε σε λίγο.',
-  kept: 'Δεν μπορείτε να μπείτε όσο είστε εκτός ασυρμάτου ή εκτός παιχνιδιού.', thrown: 'Ο streamer σάς έχει αποκλείσει από το ταξί του.', login: 'Η σύνδεση με το Twitch δεν ολοκληρώθηκε. Δοκιμάστε ξανά.', follow: 'Μπαίνουν μόνο όσοι ακολουθούν το κανάλι στο Twitch. Ακολουθήστε το και δοκιμάστε ξανά.',
+  kept: 'Δεν μπορείτε να μπείτε όσο είστε εκτός ασυρμάτου ή εκτός παιχνιδιού.', thrown: 'Ο streamer σάς έχει αποκλείσει από το ταξί του.', late: 'Ο κωδικός έληξε ή χρησιμοποιήθηκε ήδη. Βγάλτε καινούργιο στον υπολογιστή, ή συνδεθείτε εδώ.', login: 'Η σύνδεση με το Twitch δεν ολοκληρώθηκε. Δοκιμάστε ξανά.', follow: 'Μπαίνουν μόνο όσοι ακολουθούν το κανάλι στο Twitch. Ακολουθήστε το και δοκιμάστε ξανά.',
 };
 const END: Record<string, [string, string]> = {
   paid: ['Φτάσατε!', ''], thrown: ['Σας κατέβασε', 'Ο streamer τερμάτισε την κούρσα. Μπορείτε να ξαναμπείτε στη λίστα.'], left: ['Κατεβήκατε', 'Η κούρσα τελείωσε.'], off: ['Τέλος κούρσας', 'Οι κούρσες με followers έκλεισαν.'],
@@ -30,6 +32,24 @@ export function Rider({ login, name, no, mine }: { login: string; name: string; 
   const [is, setIs] = useState<Waiting | null>(null), [agreed, setAgreed] = useState(false), [place, setPlace] = useState<number | null>(null), [ride, setRide] = useState<Ride | null>(null), [left, setLeft] = useState(false);
   const line = useRef<Line | null>(null), failed = useRef(0);
   const [heard, setHeard] = useState(false), device = useRef<string>(undefined), [deaf, setDeaf] = useState(false); // heard: this page has tried their microphone. deaf: it was gone when they wanted to get in
+
+  // the code of their computer (phone.tsx) has brought them here. It is good once, so it is used only when they press
+  const [key, setKey] = useState(''), [not, setNot] = useState(''), [moving, setMoving] = useState(false), gave = useRef(false);
+  useEffect(() => {
+    const read = () => { if (!location.hash.startsWith(AT)) return; setKey(location.hash.slice(AT.length)), history.replaceState(null, '', location.pathname); };
+    read(), addEventListener('hashchange', read);
+    return () => removeEventListener('hashchange', read);
+  }, []);
+  const move = async () => {
+    setMoving(true);
+    const w = (await ask('move', { to: login, key }).catch(() => null)) as Waiting | { no: string } | null;
+    setMoving(false);
+    if (!w) return setNot('failed');
+    setKey('');
+    if ('no' in w) return setNot(w.no);
+    setNot(''), setHeard(false), setIs(w), setLeft((v) => !v);
+  };
+  const phone = <Phone ask={() => ask('carry', { to: login }).then((v) => (v as unknown as { key: string | null }).key)} gave={() => { gave.current = true; }} />;
 
   const [as, setAs] = useState(0);
   useEffect(() => setAs(chosen()), []);
@@ -61,7 +81,7 @@ export function Rider({ login, name, no, mine }: { login: string; name: string; 
   }, [called]);
 
   const board = (w: Waiting) => { if (w.is === 'comes' && !line.current) setRide((line.current = new Line(w.city, w.pass, setRide, device.current, as)).now); };
-  const does = (what: string, more = {}) => ask(what, { to: login, heard, ...more }).then((w) => (setIs(w), setPlace(null), w)).catch(() => null);
+  const does = (what: string, more = {}) => (what === 'leave' && (gave.current = false), ask(what, { to: login, heard, ...more }).then((w) => (setIs(w), setPlace(null), w)).catch(() => null));
   /** Once more, because it may have gone since they were heard: whoever has none does not come. */
   const come = async () => {
     const A = new AudioContext(), mic = await microphone(A, () => {}, device.current).catch(() => null);
@@ -78,19 +98,26 @@ export function Rider({ login, name, no, mine }: { login: string; name: string; 
   if (ride?.end) return shell(<Ended ride={ride} name={name} stars={(n) => line.current?.stars(n)} over={over} />);
   if (ride && is?.is === 'comes') return <InCab ride={ride} name={name} city={is.city} to={is.to} line={line.current!} />;
   if (is?.is === 'comes') return shell(<><h1>Έχετε κούρσα με τον streamer {name}</h1><p>Πάτε: {is.to}. Ο browser θα ζητήσει το μικρόφωνό σας.</p><div className="foot"><button className="dark" onClick={() => board(is)}>Συνέχεια</button></div></>); // the page was loaded again: without a touch there would be no sound
+  if (key && is?.is !== 'called') return shell(<>
+    <h1>Συνεχίστε από εδώ</h1>
+    <p>Η θέση σας στη λίστα έρχεται από τον υπολογιστή σε αυτή τη συσκευή: {name}. Θα δοκιμάσουμε και το μικρόφωνό της.</p>
+    {not === 'failed' && <p className="no" role="alert">Δεν έγινε. Δείτε αν έχετε σύνδεση και δοκιμάστε ξανά.</p>}
+    <div className="foot"><button className="dark" disabled={moving} onClick={() => void move()}>Συνέχεια</button><button onClick={() => setKey('')}>Όχι</button></div>
+  </>);
   if (is?.is === 'called') return shell(<>
     <h1>Σας πήρε! Πού πάμε;</h1>
     <div className="places">{is.places.map((p, i) => <button key={p.name} aria-pressed={place === i} onClick={() => setPlace(i)}>{p.name}<span>{p.km.toFixed(1).replace('.', ',')} χλμ.</span></button>)}</div>
     {deaf && <p className="no" role="alert">Δεν βρίσκουμε το μικρόφωνό σας. Χωρίς αυτό δεν μπορείτε να έρθετε.</p>}
     <div className="foot"><button className="dark" disabled={place === null} onClick={() => void come()}>Έρχομαι · {is.secs}</button></div>
   </>);
-  if (is?.is === 'mic' || (!heard && (is?.is === 'missed' || is?.is === 'rode'))) return shell(<Try name={name} ok={(id) => { device.current = id, setHeard(true), setDeaf(false); void ask('again', { to: login, heard: true }).then(setIs, () => null); }} leave={() => void does('leave')} />);
+  if (is?.is === 'mic' || (!heard && (is?.is === 'missed' || is?.is === 'rode'))) return shell(<Try name={name} ok={(id) => { device.current = id, setHeard(true), setDeaf(false); void ask('again', { to: login, heard: true }).then(setIs, () => null); }} leave={() => void does('leave')} phone={phone} />);
   if (is?.is === 'wait') return shell(<>
     <h1>Είστε στη λίστα: {name}</h1>
     <p>{is.waiting === 1 ? 'Περιμένετε μόνο εσείς.' : `Περιμένουν ${is.waiting}.`} Ο streamer βλέπει το όνομά σας στη λίστα. Διαλέγει έναν ή κληρώνει στην τύχη.</p>
     <p><b>Μόλις σας καλέσει, έχετε 15 δευτερόλεπτα να πείτε «Έρχομαι».</b> Κρατήστε τη σελίδα ανοιχτή.</p>
     <fieldset className="folk"><legend>Πώς θα φαίνεστε στο ταξί;</legend>{FOLK.map((f, i) => <label key={f.is}><input type="radio" name="folk" checked={as === i} onChange={() => be(i)} /><img src={`/photo/folk/${i}.webp`} alt={f.is} width={288} height={288} /></label>)}<small>Στο μπλουζάκι γράφει {is.name}.</small></fieldset>
     <p>Σας ακούει όλο το stream και μένει στο βίντεο. Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις.</p>
+    {phone}
     <div className="foot"><button onClick={() => void does('leave')}>Βγείτε από τη λίστα</button></div>
   </>);
   if (is?.is === 'missed' || is?.is === 'rode') return shell(<>
@@ -99,7 +126,12 @@ export function Rider({ login, name, no, mine }: { login: string; name: string; 
     <div className="foot"><button className="dark" onClick={() => void does('again')}>Ξανά στη λίστα</button><button onClick={() => void does('leave').then(() => setLeft((v) => !v))}>Όχι, ευχαριστώ</button></div>
   </>);
   if (!is) return shell(null);
-  const why = NO[(is.is === 'out' && is.why) || no];
+  if (gave.current && is.is === 'out' && !is.why && !not) return shell(<>
+    <h1>Συνεχίζετε από το κινητό</h1>
+    <p>Η θέση σας στη λίστα είναι τώρα εκεί. Αυτή τη σελίδα μπορείτε να την κλείσετε.</p>
+    <div className="foot"><p>Δεν ήσασταν εσείς, ή αλλάξατε γνώμη;</p><button onClick={() => location.assign(`/twitch/enter?to=${login}&read=1`)}>Φέρτε την πίσω με το Twitch</button></div>
+  </>);
+  const why = NO[not || (is.is === 'out' && is.why) || no];
   return shell(<>
     <h1>Μπείτε στο ταξί: {name}</h1>
     {why && <p className="no" role="alert">{why}</p>}
@@ -109,6 +141,7 @@ export function Rider({ login, name, no, mine }: { login: string; name: string; 
       <li>Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις.</li>
       <li>Όσα λέτε ελέγχονται αυτόματα και τα κρατάμε 48 ώρες, όπως στον ασύρματο. Όποιος επιτίθεται σε άλλους χάνει τη φωνή του.</li>
     </ul>
+    <Phone />
     <div className="foot">
       <label className="agree"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>Είμαι 18 και πάνω, και δέχομαι τους <a href="/oroi" target="_blank">όρους</a></span></label>
       <button className="dark" disabled={!agreed} onClick={() => location.assign(`/twitch/enter?to=${login}&read=1`)}>Σύνδεση με Twitch</button>
@@ -124,7 +157,7 @@ const MUTE: Record<Deaf, string> = {
 };
 const SOON_HEARD = 6000; // milliseconds after which we say what may be wrong
 /** Nobody gets into the list before we have heard them speak. */
-function Try({ name, ok, leave }: { name: string; ok: (device?: string) => void; leave: () => void }) {
+function Try({ name, ok, leave, phone }: { name: string; ok: (device?: string) => void; leave: () => void; phone: React.ReactNode }) {
   const [is, setIs] = useState<'' | 'ask' | 'on' | 'no' | 'late'>(''), [none, setNone] = useState<Deaf>('other'), [copied, setCopied] = useState(''), [far, setFar] = useState(0), [level, setLevel] = useState(0), [all, setAll] = useState<MediaDeviceInfo[]>([]), [own, setOwn] = useState('');
   const stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
@@ -165,20 +198,24 @@ function Try({ name, ok, leave }: { name: string; ok: (device?: string) => void;
     {is === 'late' && <p className="no" role="alert">Δεν σας ακούμε ακόμα. Δείτε μήπως είναι σε σίγαση{all.length > 1 ? ' ή διαλέξτε άλλο μικρόφωνο' : ''}, και μιλήστε πιο κοντά.</p>}
     {is === 'no' && <p className="no" role="alert">{MUTE[none]}</p>}
     {on && all.length > 1 && <label className="which">Μικρόφωνο<select value={own} onChange={(e) => void start(e.target.value)}>{all.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}</select></label>}
+    {!on && is !== 'ask' && phone}
     <div className="foot">{is === 'no' && none === 'browser' && <button className="dark" onClick={() => void copy()}>{copied || 'Αντιγραφή του link'}</button>}{!on && is !== 'ask' && <button className="dark" onClick={() => void start()}>{is === 'no' ? 'Δοκιμάστε ξανά' : 'Δοκιμάστε το μικρόφωνο'}</button>}<button onClick={leave}>Όχι τώρα</button></div>
   </>;
 }
 
 function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city: string; to: string; line: Line }) {
-  const canvas = useRef<HTMLCanvasElement>(null), map = useRef<Small | null>(null), last = useRef(ride), [sure, setSure] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null), map = useRef<Small | null>(null), last = useRef(ride), [sure, setSure] = useState(false), back = useBack(ride, city, line), [large, setLarge] = useState(false), small = back.on && !large;
   last.current = ride;
+  const sized = useRef(() => {});
   useEffect(() => {
     let on = true;
     const draw = () => { const { at, to } = last.current; if (at) map.current?.show({ x: at[0], z: at[1], h: at[2] }, to && { x: to[0], z: to[1] }); };
     void import('./map').then(({ Small }) => { if (on && canvas.current) (map.current = new Small(canvas.current, city)), draw(); });
     const t = setInterval(draw, 1000);
+    sized.current = draw;
     return () => { on = false; clearInterval(t); };
   }, [city]);
+  useEffect(() => { sized.current(); }, [small]);
   // the space bar as well, wherever one has clicked last: it neither scrolls the page nor presses a button
   useEffect(() => {
     const space = (e: KeyboardEvent) => e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey;
@@ -187,8 +224,12 @@ function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city:
     return () => { removeEventListener('keydown', down), removeEventListener('keyup', up), removeEventListener('blur', away); };
   }, [line]);
   const { phase, mic, quiet, mine, theirs, pays } = ride, seated = phase === 'in';
-  return <main>
-    <div className="map" hidden={!!pays}><canvas ref={canvas} role="img" aria-label="Χάρτης με το ταξί και τον προορισμό" /></div>
+  return <main className="ride" data-back={back.on || undefined}>
+    <div className="map" hidden={!!pays}>
+      {back.src && <iframe ref={back.frame} src={back.src} title="Η κούρσα, από το πίσω κάθισμα" tabIndex={-1} />}
+      <div className="plan" data-small={small || undefined}><canvas ref={canvas} role="img" aria-label="Χάρτης με το ταξί και τον προορισμό" />{back.on && <button aria-label={large ? 'Μικρός χάρτης' : 'Μεγάλος χάρτης'} onClick={() => setLarge(!large)}>{large && 'Πίσω στο ταξί'}</button>}</div>
+    </div>
+    <div className="panel">
     <h1>{pays ? 'Φτάσατε! Πόσο τιπ;' : to}</h1>
     <p role="status"><i className="live" data-on={theirs || undefined} />{phase === 'dial' ? 'Σύνδεση…' : !seated ? `Περιμένετε στο πεζοδρόμιο. Έρχεται το ταξί ${ride.licence || ''}`.trim() : theirs ? `Μιλάει: ${name}` : `Ακούτε: ${name}. Κλείστε τον ήχο του stream.`}</p>
     {ride.swap && !quiet && <p className="no" role="alert">Προσέξτε τι λέτε: με το επόμενο χάνετε τη φωνή σας.</p>}
@@ -198,6 +239,7 @@ function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city:
         : <button className="talk" data-on={mine || undefined} disabled={!seated} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); line.press(); }} onPointerUp={() => void line.release()} onPointerCancel={() => void line.release()} onContextMenu={(e) => e.preventDefault()}>
             {mic === 'no' ? 'Δώστε άδεια για το μικρόφωνο' : mine ? 'Σας ακούνε' : <>Κρατήστε και μιλήστε<small className="space">ή κρατήστε το Space</small></>}</button>}
       {!pays && <button onClick={() => (sure ? line.bye() : (setSure(true), setTimeout(() => setSure(false), 4000)))}>{sure ? 'Σίγουρα; Πατήστε ξανά' : 'Κατεβαίνω'}</button>}
+    </div>
     </div>
   </main>;
 }

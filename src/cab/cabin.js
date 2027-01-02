@@ -33,6 +33,8 @@ import { turn } from '../side.js';
 
 const FLESH = { buildHands, clothe, Fingers, Sleeve, Watch };
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
+/** From where one sees it all: the driver's eyes, or those of a follower in the back (src/seated.js). */
+export const SEES = globalThis.seated ? new THREE.Vector3(...globalThis.seated.eye) : EYE;
 export const WING = 0.18; // where the outside mirrors look: so far outwards from straight behind (radians), the middle of what mirrorMaterial cuts out for them
 export const RIM = 0.183; // the steering wheel: from its middle to that of its rim ...
 /** ... and how thick that is, where the hands hold it a little more. a: round the wheel, from its right side. */
@@ -395,7 +397,8 @@ export class Cabin {
     }
     // the driver's belt, from the pillar over the shoulder
     add(sweep(curve([[-0.437, 1.127, -0.667], [-0.42, 1.112, -0.6], [-0.4, 1.098, -0.53], [-0.33, 0.99, -0.46], [-0.275, 0.82, -0.36], [-0.235, 0.66, -0.25], [-0.26, 0.56, -0.17]], 26), () => oval(0.0235, 0.0011, 10, 0.4), [0.55, 0.5, -0.65]), M.belt);
-    add(sweep(curve([[-0.36, 0.58, DZ], [-0.4, 0.8, DZ], [-0.47, 1.0, DZ]], 14), (t) => oval(lerp(0.17, 0.19, t), 0.115, 24, 0.8), [1, 0, 0]), M.sleeve);
+    if (globalThis.seated) for (const s of [-1, 1]) add(puff(0.066, 0.06, 0.06, 1, 1, 24, 16), M.sleeve, -0.405, 1.012, DZ + s * 0.19); // a whole driver sits there (chauffeur.js), and this closes the sleeves at the shoulder
+    else add(sweep(curve([[-0.36, 0.58, DZ], [-0.4, 0.8, DZ], [-0.47, 1.0, DZ]], 14), (t) => oval(lerp(0.17, 0.19, t), 0.115, 24, 0.8), [1, 0, 0]), M.sleeve);
 
     yield;
     // ---------------------------------------------------------------- centre stack

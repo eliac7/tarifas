@@ -7,12 +7,13 @@ type Point = { x: number; z: number };
 type First = { index: Record<Kind, [string, string][]>; famous: (string | number)[][]; streets: object };
 type Kind = 'wide' | 'side';
 type View = Point & { s: number; W: number; H: number };
-const EDGE = 60, MOST = 0.3, SMALL = 0.15, TINY = 0.05, BEYOND = 400; // pixels that stay free at the edges, pixels to a metre at most, and from how many on the through streets are there, and the side streets too; metres outside the picture whose streets are fetched, since each is in the square of its middle
+const EDGE = 60, MOST = 0.3, SMALL = 0.15, TINY = 0.05, BEYOND = 400; // pixels that stay free at the edges, if the map is not too small for it, pixels to a metre at most, and from how many on the through streets are there, and the side streets too; metres outside the picture whose streets are fetched, since each is in the square of its middle
 const FONT = 'Commissioner, Arial, sans-serif';
 const KINDS = [[2, 6.5, '#e9a04f'], [3, 5, '#f4cb74'], [4, 3.6, '#fffdf4'], [5, 1.6, '#d9cdaf']] as const; // up to which class of street, how wide at least, in which colour
 
 /** What is between the two, with as many pixels to a metre as there is room for. */
-const fit = (cab: Point, to: Point, W: number, H: number): View => ({ x: (cab.x + to.x) / 2, z: (cab.z + to.z) / 2, W, H, s: Math.max(0.01, Math.min(MOST, (W - 2 * EDGE) / Math.max(1, Math.abs(cab.x - to.x)), (H - 2 * EDGE) / Math.max(1, Math.abs(cab.z - to.z)))) });
+const edge = (W: number, H: number) => Math.min(EDGE, Math.min(W, H) / 6);
+const fit = (cab: Point, to: Point, W: number, H: number): View => ({ x: (cab.x + to.x) / 2, z: (cab.z + to.z) / 2, W, H, s: Math.max(0.01, Math.min(MOST, (W - 2 * edge(W, H)) / Math.max(1, Math.abs(cab.x - to.x)), (H - 2 * edge(W, H)) / Math.max(1, Math.abs(cab.z - to.z)))) });
 
 export class Small {
   private first?: Promise<First>;
@@ -54,7 +55,7 @@ export class Small {
     const { c } = this, W = c.clientWidth, H = c.clientHeight;
     if (!W || !H) return;
     this.last = [cab, to];
-    const v = this.view, best = fit(cab, to ?? cab, W, H), out = v && [cab, to ?? cab].some((p) => Math.abs(p.x - v.x) * v.s > W / 2 - EDGE / 2 || Math.abs(p.z - v.z) * v.s > H / 2 - EDGE / 2);
+    const v = this.view, best = fit(cab, to ?? cab, W, H), out = v && [cab, to ?? cab].some((p) => Math.abs(p.x - v.x) * v.s > W / 2 - edge(W, H) / 2 || Math.abs(p.z - v.z) * v.s > H / 2 - edge(W, H) / 2);
     if (!v || out || v.W !== W || v.H !== H || best.s > v.s * 1.3) (this.view = best), (this.stale = true);
     void this.fetch(this.view!).then(() => this.stale && this.last && this.draw(...this.last), (e) => console.warn('[s] map:', e)); // once more a second later
     this.draw(cab, to);

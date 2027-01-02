@@ -24,7 +24,7 @@ import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js'
 import { BUS, COACH, LORRY, MOTO, POLICE, REFUSE, TROLLEY, VAN, pedals } from '../game/flow.js';
 import { cabPaint } from './cab-paint.js';
 import { AMBER, dress, rail } from './coat.js';
-import { CELLS, ROOF_GLSL, written } from './roofsign.js';
+import { CELLS, FORCED as WORDS, ROOF_GLSL, written } from './roofsign.js';
 import { shell } from './shell.js';
 import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
 import { EYE_GLSL } from './room.js';
@@ -168,6 +168,15 @@ function body(S, level, still = false) {
 const PAINTS = [0xf2f2ef, 0xe9e9e6, 0xdfe0df, 0xb9bcbf, 0x9da2a6, 0x7c8287, 0x55595e, 0x2b2d30, 0x17181a, 0x1c2c4c, 0x27507e, 0x7a1b1e, 0xa92a26, 0x8d8064, 0x37473c, 0xc9c1ae].map((h) => new THREE.Color(h));
 /** Two rows of blue and yellow in turn, along the sides of a police car of this city. */
 const CHEQUERED = `              float band = fill(abs(p.y - .66) - .15) * side; base = mix(base, mod(floor(p.x / .34 + 40.) + step(.66, p.y), 2.) > .5 ? vec3(.01, .06, .36) : vec3(.72, .78, .02), band * step(L1 + .12, p.x) * step(p.x, L0 - .2));`;
+/** Where its words are on it: [metres across, metres up, how high the middle is], and in the picture with what is written on cars. */
+const SAYS = CITY.police ? [1.7, 0.3, 0.37] : [2.08, 0.195, 0.66], [WORD, WORDS_WIDE] = WORDS(CITY.police);
+/** The bar on the roof of a Greek police car, p.z from -.19 to .19 in it: two blue lenses with ribs, and a white lamp between them. While the car stands at a test (16 in `says`) each side flashes twice in turn, as in hazard.js. */
+const BAR = CITY.police ? 'base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);' : `{
+              float a = abs(p.z), lens = step(.045, a), rib = .62 + .38 * smoothstep(.15, .4, abs(fract(p.z / .019) - .5)), t = fract(uTime * 1.1) - (p.z > 0. ? .5 : 0.);
+              float lit = mod(floor(says / 16.), 2.) * lens * max(step(0., t) * step(t, .1), step(.15, t) * step(t, .25));
+              base = mix(vec3(.5, .53, .56), vec3(.008, .05, .5) * rib, lens) * (1. - .85 * fill(abs(a - .045) - .004));
+              fE = lens * vec3(.006, .05, .62) * rib * (.35 + .9 * uNight) + lit * vec3(.12, .5, 3.2) * rib; fR = .18;
+            }`;
 export const TAXI = new THREE.Color(CITY.cab.paint);
 const ROOF = CITY.cab.roof && new THREE.Color(CITY.cab.roof), glsl = (c) => `vec3(${[...c].map((v) => v.toFixed(3))})`;
 const WHITE = new THREE.Color(0xf0f0ec);
@@ -319,7 +328,7 @@ export class Vehicles {
           ${TURNS.told}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform float uNight, uWet, L0, L1, MID, BELT, SIGN; uniform bool TALL, GOODS; uniform sampler2D tNoise, tSign;
+          uniform float uTime, uNight, uWet, L0, L1, MID, BELT, SIGN; uniform bool TALL, GOODS; uniform sampler2D tNoise, tSign;
           varying vec3 vSurf; varying vec4 vState; varying vec3 vPaint; varying vec3 vLoc; varying vec3 vNor; varying ${NO.type} vLin;
           float fR, fCoat, fMetal, fPane = 0.; vec3 fE;
           const vec2 SIGNS = vec2(11., ${f(SIGNS.rows)});
@@ -420,10 +429,10 @@ ${ROOF ? `if (kind == 4 && vLin.x - p.y < .085 && mod(says, 2.) > .5 && licence 
             fE = mix(fE, ${AMBER}, ind * min(amber, 1.)); // large and orange enough to see from down the street that somebody stands there with both of them on
             if (!GOODS && !TALL && licence > ${ABOVE}) {
               // the police: white, a blue band with the word on it
-${CITY.police ? CHEQUERED : `              float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));`}
-              vec2 u = vec2(((p.z > 0. ? p.x : -p.x) + (p.z > 0. ? .1 : -.1)) / 1.7 + .5, (p.y - ${CITY.police ? '.37' : '.66'}) / .3 + .5);
+${CITY.police ? CHEQUERED : `              float band = fill(abs(p.y - .66) - .095) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));`}
+              vec2 u = vec2(((p.z > 0. ? p.x : -p.x) + (p.z > 0. ? .1 : -.1)) / ${SAYS[0]} + .5, (p.y - ${SAYS[2]}) / ${SAYS[1]} + .5);
               vec2 dx = dFdx(u), dy = dFdy(u);
-              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(10., ${f(SIGNS.rows - CELLS)}) + u) / SIGNS, dx / SIGNS, dy / SIGNS).r : 0.;
+              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(${WORD}., ${f(SIGNS.rows - CELLS)}) + u * vec2(${WORDS_WIDE}., 1.)) / SIGNS, dx * vec2(${WORDS_WIDE}., 1.) / SIGNS, dy / SIGNS * vec2(${WORDS_WIDE}., 1.)).r : 0.;
               base = mix(base, ${CITY.police ? 'vec3(.01, .05, .30)' : 'vec3(.85)'}, t * side);
             }
             if (!GOODS && !TALL && ${FINER}) { // the finer cab: a line along its side, on yellow deep blue, because gold cannot be seen there
@@ -484,7 +493,7 @@ ${CITY.police ? CHEQUERED : `              float band = fill(abs(p.y - .66) - .0
               vec3 rim = mix(vec3(.008, .014, .1), vec3(.72, .42, .09), fill(.011 - d));
               base = mix(base, rim, gilt); fE = mix(fE, rim * (.12 + .5 * uNight), gilt); fR = mix(fR, .22, gilt);
             }
-            if (licence > ${ABOVE}) base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);
+            if (licence > ${ABOVE}) ${BAR}
           }
           diffuseColor.rgb = base; fLampK = 1. - .6 * fMetal;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')

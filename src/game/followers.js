@@ -1,5 +1,6 @@
 // A streamer picks up those who watch: followers who have come by the link in the chat, one of them at a time: whom they press in the list, or by lot. Only fetched for whoever an admin has approved (lib/riders.ts), with its texts and its looks.
 // The follower chooses where to, stands at the kerb a little further on, and is a passenger like any other, but for the voice, which is their own and live. When they are there they say themselves what they leave as a tip. It asks nothing of the AI, and nothing of it counts for the rank, the stars or the leaderboard.
+import { driver } from './driver.js';
 import { CITY } from '#here';
 import { PARTS } from '../cities/parts.js';
 import { bare, cap, el, esc } from '../ui/bits.js';
@@ -185,7 +186,7 @@ export class Followers {
 
   // ---------------------------------------------------------------- what the city says
   tell(is, more) {
-    this.g.licence.line.say({ t: 'rider', is, ...(this.ride && { ride: this.ride.id }), ...more });
+    this.g.licence.line.say({ t: 'rider', is, ...(this.ride && { ride: this.ride.id }), ...((is === 'in' || is === 'hail') && driver.woman && { woman: true }), ...more });
   }
   /** We are in the city, perhaps once more: it may not know how far we are. */
   again() {
@@ -195,7 +196,7 @@ export class Followers {
   }
   where() {
     const { px, pz } = this.ride.dest;
-    return { to: [Math.round(px), Math.round(pz)] };
+    return { to: [Math.round(px), Math.round(pz)], ...(this.ride.R.shown && { meter: this.ride.R.shown }) };
   }
   hear(m) {
     const { ride, g: { hud } } = this;
@@ -330,7 +331,9 @@ export class Followers {
     const { ride, g: { car, hud, fares } } = this, { R } = ride, { dest } = R;
     if (ride.pays) return this.paying(dt);
     R.t += dt;
-    const fare = fares.meter(R, dt, speed), d = Math.min(Math.hypot(dest.x - car.x, dest.z - car.z), Math.hypot(dest.px - car.x, dest.pz - car.z)), there = dest.radius + (dest.more || 0), still = fares.stopFor;
+    const fare = fares.meter(R, dt, speed);
+    if (R.shown !== ride.read && (ride.reads = (ride.reads ?? 0) - dt) < 0) (ride.reads = 1), (ride.read = R.shown), this.tell('in', this.where()); // what the taximeter shows, for the one on the back seat
+    const d = Math.min(Math.hypot(dest.x - car.x, dest.z - car.z), Math.hypot(dest.px - car.x, dest.pz - car.z)), there = dest.radius + (dest.more || 0), still = fares.stopFor;
     if (fares.signFor > 0 && (fares.signFor -= dt) <= 0) hud.prompt('');
     if (ride.over) return void (still > 0.2 && this.leaves(ride.over));
     if (d < there && !R.told) (R.told = true), fares.sign(`Φτάσατε: ${fares.bearing(dest.px, dest.pz)[0].toLowerCase()}. Σταματήστε όπου μπορείτε`, 8);

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { cityOf } from '@/lib/city';
 import { maybeDb } from '@/lib/db';
 import { PLAYER, cookie, crowded, ours, same, seal, signed } from '@/lib/guard';
-import { PLACES, again, ban, bans, channel, claim, come, draw, enter, leave, list, look, open, streams, unban, waits } from '@/lib/riders';
+import { PLACES, again, ban, bans, carried, carry, channel, claim, come, draw, enter, leave, list, look, open, streams, unban, waits } from '@/lib/riders';
 import { SITE } from '@/lib/site';
 import { why } from '@/lib/why';
 import { door, onAir, ready, whois } from '../login';
@@ -59,6 +59,15 @@ export async function POST(req: Request, { params }: RouteContext<'/twitch/[what
     if (raw.length > 2000) return Response.json({ error: 'too long' }, { status: 413 });
     const q = raw ? JSON.parse(raw) : {}, login = channel(String(q.to || ''));
     if (what === 'deaf') return console.warn('[twitch] no microphone:', z.enum(DEAF).parse(q.why)), ok(); // so that we know why somebody did not get in. Nothing about them
+    if (what === 'carry') return ok({ key: player && login ? await carry(login, player) : null });
+    if (what === 'move') { // the phone that has read the code. It may never have been here
+      if (!login || typeof q.key !== 'string') return ok({ no: 'late' });
+      if (!player && (await crowded(req.headers, 'join'))) return ok({ no: 'full' });
+      const id = player || randomUUID(), no = await carried(login, q.key, id);
+      if (no) return ok({ no });
+      if (!player) (await cookies()).set(PLAYER, seal(id, 'player'), { ...cookie, maxAge: 365 * 86400 });
+      return ok(await waits(login, id, false));
+    }
     if (['wait', 'come', 'again', 'leave'].includes(what)) {
       if (!player || !login) return ok({ is: 'out' });
       if (what === 'leave') return await leave(login, player), ok({ is: 'out' });

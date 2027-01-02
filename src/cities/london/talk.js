@@ -183,8 +183,17 @@ const posters = [
   { id: 'lo-swan', big: 'DO NOT CALL IT A DUCK', text: 'It can hear you', small: 'The Society of Friends of the Swan' },
 ];
 
-/** The car radio: London Greek Radio and nothing else, as Christos asked on 1 Jan 2027. The address is the one that its own page plays, https://www.lgr.co.uk/listen-live/ */
-const radio = [{ name: 'LGR', fm: '103.3', url: 'https://live3.istoikona.net:9203/stream' }];
+/** The car radio. London Greek Radio comes first: its address is the one that its own page plays, https://www.lgr.co.uk/listen-live/. It was alone until 2 Jan 2027, when Christos asked for more, for the cassette and for the music of the streamers.
+ * The others are on the internet, as a Greek abroad hears them, so none has a frequency here. All of them play in the Greek cities too (STATE in src/game/audio.js). */
+const radio = [
+  { name: 'LGR', fm: '103.3', url: 'https://live3.istoikona.net:9203/stream' },
+  { name: 'ΔΕΥΤΕΡΟ', by: 'ert.gr', url: 'https://radiostreaming.ert.gr/ert-deftero' },
+  { name: 'KOSMOS', by: 'ert.gr', url: 'https://radiostreaming.ert.gr/ert-kosmos' },
+  { name: 'ΤΡΙΤΟ', by: 'ert.gr', url: 'https://radiostreaming.ert.gr/ert-trito' },
+  { name: 'ZEPPELIN', by: 'ert.gr', url: 'https://radiostreaming.ert.gr/ert-zeppelin' },
+  { name: 'ΕΡΑ ΣΠΟΡ', by: 'ert.gr', url: 'https://radiostreaming.ert.gr/ert-erasport' },
+  'ME GUSTA', 'LAKKA SOULI', 'MUST X', 'ΕΛΕΥΘΕΡΟ', 'ΚΑΣΕΤΑ',
+];
 
 /** Where passengers want to go, as in the map (`famous` in tools/cities/london.mjs): [as they say it, in English, the street where a cab stops]. */
 const places = [
