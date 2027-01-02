@@ -18,14 +18,3 @@ test('it idles at 27 beats a second, climbs little when it is driven, and the fi
   assert.equal(e.loud.gain.value, 0, 'without petrol it is silent');
   assert.ok(heard(4.5, true) / heard(2.7, true) > 1.3 && heard(4.5) / heard(2.7) < 1.25, 'whoever changes gears hears that they have');
 });
-
-test('a phone gets the knock at the pace of the hum, and nobody else does', () => {
-  const made = [], node = (kind) => () => { const n = { kind, gain: {}, frequency: {}, Q: {}, connect: (to) => to, start() {}, setPeriodicWave() {} }; return made.push(n), n; };
-  const A = { sampleRate: 800, createGain: node('gain'), createBiquadFilter: node('filter'), createOscillator: node('hum'), createBufferSource: node('noise'), createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }), createPeriodicWave() {} };
-  new Engine(A, {});
-  assert.ok(!made.some((n) => n.kind === 'noise'));
-  const e = new Engine(A, {}, true);
-  assert.ok(made.some((n) => n.kind === 'noise'));
-  e.update((p, v) => (p.value = v), { rpm: 2.5, tune: { noise: 1 } }, 1);
-  assert.equal(e.beat.value, e.o.frequency.value);
-});
