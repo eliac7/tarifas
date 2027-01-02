@@ -10,6 +10,7 @@ import { delay, easing, heard, settle, turn, where } from './track.js';
 import { CAB, FORCE, POLICE as FORCED, PRIVATE, mount, plate } from './plates.js';
 import { paintOf } from './vehicles.js';
 import { LIGHT, PLATES } from '../level.js';
+import { U } from '../world/materials.js';
 
 const LOW = 2.3, OUTWARD = 0.3; // radians: from an arm that is up to one that hangs beside a cyclist, and how far it leans away from the head
 const ACROSS = Math.PI / 2, REACH = 0.35, TOLD = 60; // an arm straight out to the side, seconds until it is there, and from how many metres one sees it
@@ -279,10 +280,10 @@ export class Traffic extends Flow {
       p.mesh.before(i, c);
       if (on && c.blink === BOTH) this.hazards.add(c, _m);
       if (eye) this.hazards.tail(c, _m, full.model?.lamp, eye, d);
-      if (c.post) this.hazards.flash(_m, this.time);
+      if (c.post) this.hazards.flash(_m, U.time.value); // by the same clock as the lamps themselves, in vehicles.js
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
-      // the third: see wheels(). Last number: 1 for a taxi, which is always another player's, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
-      const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
+      // the third: see wheels(). Last number: 1 for a taxi, which is always another player's, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence. For a police car 16 while it stands at a test
+      const own = c.look === POLICE ? 1 + (c.post ? 16 : 0) + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
       const { steer, dip, roll } = d < SPRUNG ? sway(c, dt) : ((c.body = undefined), STIFF), [lights, brake] = pack(c.lights, c.brake, steer, dip, roll);
       p.state.array.set([lights, brake, wheels(c, dt), own + (on ? (c.blink === BOTH ? 6 : c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
       if (p.more) {

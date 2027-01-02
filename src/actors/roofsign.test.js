@@ -1,7 +1,7 @@
 // The number on the roof of a cab, as the card puts it together.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CELLS, ROOF_GLSL, written } from './roofsign.js';
+import { CELLS, FORCED, ROOF_GLSL, written } from './roofsign.js';
 
 /** Where in the picture the card looks for u: the shader itself, with its few types taken out. Null: at no place, it is white there. */
 const body = ROOF_GLSL.slice(ROOF_GLSL.indexOf('{') + 1, ROOF_GLSL.lastIndexOf('}'))
@@ -24,9 +24,10 @@ test('every number is read from the left, in the middle of the sign', () => {
 test('without a number it is the word, all across', () => {
   assert.deepEqual([0.1, 0.5, 0.9].map((x) => look(12, 0, { x, y: 0.5 })), [[0.1, 1], [0.5, 1], [0.9, 1]]);
 });
-test('the picture has the figures where the card looks for them, and in the last place what a police car says', () => {
-  const all = [];
-  written({ fillText: (s, x, y, most) => all.push([String(s), x / 192, Math.floor(y / 72), most]) });
+test('the picture has the figures where the card looks for them, and in the last places what a police car says', () => {
+  const read = (police) => { const all = []; written({ fillText: (s, x, y, most) => all.push([String(s), x / 192, Math.floor(y / 72), most]) }, police); return all; }, all = read();
   assert.deepEqual(all.slice(0, 10), Array.from({ length: 10 }, (_, i) => [String(i), i + 0.5, 0, 48]));
-  assert.deepEqual(all.slice(10).map(([s, x, row]) => [s, x, row]), [['ΤΑΞΙ', 0.5, 1], ['ΑΣΤΥΝΟΜΙΑ', 10.5, CELLS - 1]]);
+  assert.deepEqual(all.slice(10).map(([s, x, row]) => [s, x, row]), [['ΤΑΞΙ', 0.5, 1], ['ΕΛΛΗΝΙΚΗ ΑΣΤΥΝΟΜΙΑ', 9, CELLS - 1]]);
+  assert.deepEqual(read('POLICE').at(-1), ['POLICE', 10.5, CELLS - 1, 177]);
+  for (const police of [undefined, 'POLICE']) { const [first, many] = FORCED(police), [, x, , most] = read(police).at(-1); assert.ok(first > 0 && first + many === 11 && x === first + many / 2 && most < many * 192, 'within its places, and not over the word of the cabs'); }
 });
