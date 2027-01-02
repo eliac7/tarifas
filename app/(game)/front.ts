@@ -16,9 +16,9 @@ const PATHS = new Set(Object.values(SIGNS).map(({ path }) => path));
 export const lasting = ({ query, cookie }: Pick<Ask, 'query' | 'cookie'>) => !query.size && !cookie(SCOUT) && !cookie(COOKIE);
 
 type Ask = { method: string; path: string; query: URLSearchParams; headers: Headers; cookie: (name: string) => string | undefined };
-/** Whether this page is the same for them as for everybody. Not for whoever last drove in another city (`goOn` in lib/cities.ts), an admin, a friend's link, or Next itself, which asks for something else at the same address. */
+/** Whether this page is the same for them as for everybody. Not for whoever last drove in another city (`goOn` in lib/cities.ts), an admin, a friend's link, a follower in the back (src/seated.js), or Next itself, which asks for something else at the same address. */
 export function plain({ method, path, query, headers, cookie }: Ask) {
-  if (method !== 'GET' || !PATHS.has(path) || query.has('f') || query.has('_rsc') || cookie(SCOUT)) return false;
+  if (method !== 'GET' || !PATHS.has(path) || query.has('f') || query.has('seat') || query.has('_rsc') || cookie(SCOUT)) return false;
   if (headers.has('rsc') || headers.has('next-action') || headers.has('next-router-prefetch') || headers.has('x-nextjs-data')) return false;
   const at = cookie(COOKIE);
   return path !== SIGNS[FIRST].path || !at || at === FIRST;

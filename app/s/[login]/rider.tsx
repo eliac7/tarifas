@@ -4,6 +4,7 @@ import type { Waiting } from '@/lib/riders';
 import type { Pays } from '@/server/riders';
 import { FOLK, one } from '@/src/game/folk.js';
 import { STARS } from '@/src/game/riders.js';
+import { useBack } from './back';
 import { Line, type Ride } from './line';
 import { type Deaf, Trial, deaf as reason, microphone } from './mic';
 import type { Small } from './map';
@@ -170,15 +171,18 @@ function Try({ name, ok, leave }: { name: string; ok: (device?: string) => void;
 }
 
 function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city: string; to: string; line: Line }) {
-  const canvas = useRef<HTMLCanvasElement>(null), map = useRef<Small | null>(null), last = useRef(ride), [sure, setSure] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null), map = useRef<Small | null>(null), last = useRef(ride), [sure, setSure] = useState(false), back = useBack(ride, city, line), [large, setLarge] = useState(false), small = back.on && !large;
   last.current = ride;
+  const sized = useRef(() => {});
   useEffect(() => {
     let on = true;
     const draw = () => { const { at, to } = last.current; if (at) map.current?.show({ x: at[0], z: at[1], h: at[2] }, to && { x: to[0], z: to[1] }); };
     void import('./map').then(({ Small }) => { if (on && canvas.current) (map.current = new Small(canvas.current, city)), draw(); });
     const t = setInterval(draw, 1000);
+    sized.current = draw;
     return () => { on = false; clearInterval(t); };
   }, [city]);
+  useEffect(() => { sized.current(); }, [small]);
   // the space bar as well, wherever one has clicked last: it neither scrolls the page nor presses a button
   useEffect(() => {
     const space = (e: KeyboardEvent) => e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey;
@@ -187,8 +191,12 @@ function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city:
     return () => { removeEventListener('keydown', down), removeEventListener('keyup', up), removeEventListener('blur', away); };
   }, [line]);
   const { phase, mic, quiet, mine, theirs, pays } = ride, seated = phase === 'in';
-  return <main>
-    <div className="map" hidden={!!pays}><canvas ref={canvas} role="img" aria-label="Χάρτης με το ταξί και τον προορισμό" /></div>
+  return <main className="ride" data-back={back.on || undefined}>
+    <div className="map" hidden={!!pays}>
+      {back.src && <iframe ref={back.frame} src={back.src} title="Η κούρσα, από το πίσω κάθισμα" tabIndex={-1} />}
+      <div className="plan" data-small={small || undefined}><canvas ref={canvas} role="img" aria-label="Χάρτης με το ταξί και τον προορισμό" />{back.on && <button aria-label={large ? 'Μικρός χάρτης' : 'Μεγάλος χάρτης'} onClick={() => setLarge(!large)}>{large && 'Πίσω στο ταξί'}</button>}</div>
+    </div>
+    <div className="panel">
     <h1>{pays ? 'Φτάσατε! Πόσο τιπ;' : to}</h1>
     <p role="status"><i className="live" data-on={theirs || undefined} />{phase === 'dial' ? 'Σύνδεση…' : !seated ? `Περιμένετε στο πεζοδρόμιο. Έρχεται το ταξί ${ride.licence || ''}`.trim() : theirs ? `Μιλάει: ${name}` : `Ακούτε: ${name}. Κλείστε τον ήχο του stream.`}</p>
     {ride.swap && !quiet && <p className="no" role="alert">Προσέξτε τι λέτε: με το επόμενο χάνετε τη φωνή σας.</p>}
@@ -198,6 +206,7 @@ function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city:
         : <button className="talk" data-on={mine || undefined} disabled={!seated} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); line.press(); }} onPointerUp={() => void line.release()} onPointerCancel={() => void line.release()} onContextMenu={(e) => e.preventDefault()}>
             {mic === 'no' ? 'Δώστε άδεια για το μικρόφωνο' : mine ? 'Σας ακούνε' : <>Κρατήστε και μιλήστε<small className="space">ή κρατήστε το Space</small></>}</button>}
       {!pays && <button onClick={() => (sure ? line.bye() : (setSure(true), setTimeout(() => setSure(false), 4000)))}>{sure ? 'Σίγουρα; Πατήστε ξανά' : 'Κατεβαίνω'}</button>}
+    </div>
     </div>
   </main>;
 }

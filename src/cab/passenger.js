@@ -22,6 +22,7 @@ const LAP = 0.66; // metres from there down to the seat, on which a child sits a
 const SIGHTS = { road: [-0.1, -0.02], window: [0.85, -0.06], across: [-0.75, -0.04], driver: [-0.19, 0.035], lap: [0.12, -0.42] };
 /** The same beside the driver, who is right there on the left. Across from there is the taximeter. */
 const BESIDE = { at: [-0.225, 1.262, 0.345], sights: { road: [-0.03, -0.03], window: [1.0, -0.06], across: [-0.45, -0.3], driver: [-1.5, -0.03], lap: [-0.05, -0.45] } };
+const ARM = 0.40; // metres of sleeve from the cuff up, which a driver has in the cabin already
 const DOOR = 0.4; // how much of the usual leaning there is room for between the arm of the driver and that door
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -91,7 +92,8 @@ export function character(look, cold = true) {
   };
   if (look.kind[3] === SHIRT) return { ...made, wear: 'tee', scarf: null, wears: [], short: 0.3, slim: 0.86, arms: 0.9 };
   if (look.young) return youth(made, look, one);
-  return LOOKS[look.guest] ? { ...made, ...LOOKS[look.guest].who } : made;
+  const own = look.who ?? LOOKS[look.guest]?.who; // the driver's comes along with the look: chauffeur.js
+  return own ? { ...made, ...own } : made;
 }
 
 // ---------------------------------------------------------------- the surface of them
@@ -404,7 +406,10 @@ export function* build(M, who, face) {
     else out.part.push(f < hands ? s : 0.5, M.ao[i] / 255, M.spot[i * 2] / 65535, M.spot[i * 2 + 1] / 65535);
     out.along.push(s === TOP || s === 2 ? 0 : M.headShare[f] / 255), out.from.push(f);
   }
-  for (let i = 0; i < ix.length; i += 3) if (!who.suit || (M.slot[ix[i]] !== TOP && !(F[ix[i]] >= hands && M.slot[ix[i]] === SKIN))) out.idx.push(ix[i], ix[i + 1], ix[i + 2]); // inside a whole suit there are no arms to be seen
+  const arms = who.armless && [-1, 1].map((side) => sleeve(P, tris, side)); // the cabin has the driver's arms and legs, and they reach the wheel and the pedals
+  const gone = who.suit ? (i) => M.slot[ix[i]] === TOP || (F[ix[i]] >= hands && M.slot[ix[i]] === SKIN) // inside a whole suit there are no arms to be seen
+    : arms ? (i) => [ix[i], ix[i + 1], ix[i + 2]].some((k) => M.slot[k] === 2 || F[k] >= hands || (M.slot[k] === TOP && arms.some((all) => all.get(F[k]) < ARM))) : () => false;
+  for (let i = 0; i < ix.length; i += 3) if (!gone(i)) out.idx.push(ix[i], ix[i + 1], ix[i + 2]);
   yield;
   const skull = net(M.skull, M.skullAt, M.skullGrid), collar = net(M.collar, M.collarAt, M.collarGrid);
   if (guest) {
