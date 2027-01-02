@@ -115,6 +115,7 @@ export class Sound {
   volume = kept(); // the radio's, which its knob sets; everything else in the cab stays as loud as it is
   yields = asked(YIELDS); // whether it goes down for the wireless
   streams = asked(STREAMS); // whether nothing else is on the dial than the free music: on the way to it one would hear a second of every other station
+  small = false; // whether it is for the speaker of a phone, see engine.js
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -149,8 +150,8 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
-    this.engine = new Engine(A, this.out);
-    if (typeof StereoPannerNode !== 'undefined') this.window = new DriverWindow(A, this.out, this.engine.loud);
+    this.engine = new Engine(A, this.out, this.small);
+    if (typeof StereoPannerNode !== 'undefined') this.window = new DriverWindow(A, this.out, this.engine.all);
     this.exterior = this.window?.input ?? this.out;
     this.road = this.loop('lowpass', 300, 0.3);
     this.wind = this.loop('lowpass', 300, 0.3);
