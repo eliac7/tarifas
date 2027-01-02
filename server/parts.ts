@@ -13,6 +13,15 @@ export const timed = <A extends unknown[]>(what: string, f: (...a: A) => void) =
   const from = performance.now();
   try { f(...a); } finally { spent(what, from); }
 };
+/** f for one line, and how that line ends. */
+export const guarded = <A extends unknown[]>(f: (...a: A) => unknown, off: () => void) => {
+  const ends = (e: unknown) => {
+    if (told++ < 20) console.warn('[city] a line was closed:', e instanceof Error ? e.stack : 'for an unknown reason');
+    off();
+  };
+  return (...a: A) => { try { const is = f(...a); if (is instanceof Promise) is.catch(ends); } catch (e) { ends(e); } };
+};
+let told = 0;
 /** What it did, or waited for (threads), since this was last asked, in milliseconds. */
 export const lately = () => {
   const was = parts;
