@@ -70,3 +70,7 @@ button:disabled { opacity: .4; cursor: default; }
   .ride[data-back] .panel h1 { font-size: 23px; }
   .ride[data-back] .plan[data-small] { inset: auto auto 20px 20px; width: 250px; height: 210px; }
 }
+.phone { display: none; gap: 9px; justify-items: center; }
+@media (hover: hover) and (pointer: fine) { .phone { display: grid; } }
+.phone svg { width: min(100%, 250px); border-radius: 5px; background: #fff; }
+.phone p { text-align: center; }
