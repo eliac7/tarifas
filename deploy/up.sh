@@ -259,6 +259,19 @@ HALL
   if [ "$(docker inspect -f '{{.State.Running}}' "${PROJECT:-tarifas}-hall-1" 2> /dev/null)" = true ]; then ww exec -T hall caddy reload --config /etc/caddy/Caddyfile > /dev/null 2>&1
   else systemctl disable --now hello 2> /dev/null || true; ww up -d --no-deps --wait hall > /dev/null; fi
 }
+# A new copy has to read the code of each page the first time that somebody asks for it, and is slow until it has done everything a few times. On 2 January 2027 six new ones got all visitors in the same second, and for some
+# seconds did not even answer whether they were well. So we ask each of them first, ten times round. What is posted here comes from no page of ours and is turned away (403) once its code is there: nothing is written down.
+# It takes a second or two. Whatever goes wrong with it, and after ten seconds: they go online as they are.
+warm() { # <colour> <how many>
+  local n all=()
+  for n in $(seq 1 "$2"); do
+    timeout 15 docker exec "${PROJECT:-tarifas}-web-$1-$n" node -e "
+      const end = AbortSignal.timeout(10000), ask = (at, post) => fetch('http://localhost:5180' + at, { redirect: 'manual', signal: end, ...(post && { method: 'POST', body: '{}' }) }).then((r) => r.arrayBuffer());
+      const all = () => Promise.all([...['/', '/live', '/live/free', '/prompts', '/posters', '/updates', '/tarifes'].map((at) => ask(at)), ...['/play/beat', '/talk/turn', '/pay/start'].map((at) => ask(at, true))]);
+      (async () => { for (let k = 0; k < 10; k++) await all(); })().then(() => process.exit(0), () => process.exit(1))" > /dev/null 2>&1 & all+=($!)
+  done
+  wait "${all[@]}"
+}
 webpost() {
   local web gate old new n is=''
   grep -q '^DATABASE_URL=' "$SRV/env" || { say "no DATABASE_URL in $SRV/env: the web here would know nobody"; return 1; }
@@ -293,6 +306,7 @@ webpost() {
   fi
   say "starting $web here, in $n copies"
   TAG=$web ww up -d --no-deps --force-recreate --wait --wait-timeout 300 --scale "web-$new=$n" "web-$new"
+  warm "$new" "$n" || true
   hall "$new" "$web"
   echo "$new" > "$SRV/colour"
   say "the web here is $web"
