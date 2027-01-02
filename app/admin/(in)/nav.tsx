@@ -63,10 +63,11 @@ function Hour({ off }: { off: number }) {
   return <span className="hour" role="timer" title={`Η ώρα στο παιχνίδι, ίδια σε όλες τις πόλεις. Μια μέρα εκεί κρατάει ${minutesOf(Date.now() + off)} λεπτά.`}><Icon of={night(minute / 60) ? 'night' : 'day'} /><b>{Math.floor(minute / 60)}:{String(minute % 60).padStart(2, '0')}</b><span>στο παιχνίδι{rain > 0 ? ' · βρέχει' : snow > 0 && ' · χιονίζει'}</span></span>;
 }
 
-/** The rail, the bar that a phone has in its place, and the five at its foot. Of those, «Πόλεις» and «Όλα» open the rail over the page. */
-export function Frame({ first }: { first: Glance }) {
-  const edits = useEdits(), at = usePathname(), [now, set] = useState(first), [open, show] = useState<'towns' | 'all' | null>(null), here = part(at)?.key, town = at.match(/^\/admin\/city\/([\w-]+)/)?.[1];
+/** first: comes after the page, for it asks every city. Until then there is nothing beside the names. The rail, the bar that a phone has in its place, and the five at its foot. Of those, «Πόλεις» and «Όλα» open the rail over the page. */
+export function Frame({ first, towns }: { first: Promise<Glance>; towns: Pick<Town, 'id' | 'is'>[] }) {
+  const edits = useEdits(), at = usePathname(), [now, set] = useState<Glance | null>(null), [open, show] = useState<'towns' | 'all' | null>(null), here = part(at)?.key, town = at.match(/^\/admin\/city\/([\w-]+)/)?.[1];
   const [off, sync] = useState(0), quickest = useRef(Infinity); // until the server has answered once, this computer's own clock
+  useEffect(() => void first.then((got) => set((is) => is || got), () => {}), [first]); // if that went wrong, the next look has it
   useEffect(() => {
     const t = setInterval(async () => {
       const sent = Date.now(), r = document.hidden ? null : await fetch('/admin/live', { cache: 'no-store' }).catch(() => null); // no line for a moment: the last numbers stay
@@ -78,9 +79,9 @@ export function Frame({ first }: { first: Glance }) {
     return () => clearInterval(t);
   }, []);
   useEffect(() => show(null), [at]);
-  const driving = now.towns.reduce((n, t) => n + drive(t), 0), says = `${least(driving, silent(now.towns).length, now.towns.length)} ${driving === 1 ? 'οδηγεί' : 'οδηγούν'}`, close = () => show(null);
-  const hint: Record<string, React.ReactNode> = { players: now.players > 0 && `${n1(now.players)} σήμερα`, money: now.paid > 0 && euro(now.paid), system: now.heed > 0 && <i className="dot warn" title="Κάτι θέλει προσοχή" /> };
-  const foot: [key: string, name: string, to?: string][] = [['now', 'Τώρα', '/admin'], ['towns', 'Πόλεις', now.towns.length === 1 ? `/admin/city/${now.towns[0].id}` : undefined], ['players', 'Παίκτες', '/admin/players'], ['money', 'Χρήματα', '/admin/money'], ['all', 'Όλα']];
+  const driving = now?.towns.reduce((n, t) => n + drive(t), 0), says = now && driving !== undefined ? `${least(driving, silent(now.towns).length, now.towns.length)} ${driving === 1 ? 'οδηγεί' : 'οδηγούν'}` : '…', close = () => show(null);
+  const hint: Record<string, React.ReactNode> = now ? { players: now.players > 0 && `${n1(now.players)} σήμερα`, money: now.paid > 0 && euro(now.paid), system: now.heed > 0 && <i className="dot warn" title="Κάτι θέλει προσοχή" /> } : {};
+  const foot: [key: string, name: string, to?: string][] = [['now', 'Τώρα', '/admin'], ['towns', 'Πόλεις', towns.length === 1 ? `/admin/city/${towns[0].id}` : undefined], ['players', 'Παίκτες', '/admin/players'], ['money', 'Χρήματα', '/admin/money'], ['all', 'Όλα']];
   const lit = open || (at === '/admin' ? 'now' : town ? 'towns' : here === 'players' || here === 'money' ? here : 'all');
   return (
     <>
@@ -92,7 +93,7 @@ export function Frame({ first }: { first: Glance }) {
         <h2>Όλο το παιχνίδι</h2>
         {PARTS.map((p) => <To key={p.key} to={p.pages[0][0]} on={p.key === here} onClick={close}><Icon of={p.key} />{p.name}{hint[p.key] && <em>{hint[p.key]}</em>}</To>)}
         <h2 className="towns">Πόλεις</h2>
-        {now.towns.map((t) => <To key={t.id} to={`/admin/city/${t.id}`} className="town" on={t.id === town} onClick={close}><span className="sign">{t.is}</span><em><i className={t.noted ? 'dot warn' : t.now ? DOT[t.doors] : 'dot bad'} />{brief(t)}</em></To>)}
+        {towns.map(({ id, is }) => { const t = now?.towns.find((o) => o.id === id); return <To key={id} to={`/admin/city/${id}`} className="town" on={id === town} onClick={close}><span className="sign">{is}</span><em>{t ? <><i className={t.noted ? 'dot warn' : t.now ? DOT[t.doors] : 'dot bad'} />{brief(t)}</> : '…'}</em></To>; })}
         <form action={leave}><button className="out">Έξοδος</button></form>
       </nav>
       <nav className="dock" aria-label="Τα βασικά">
