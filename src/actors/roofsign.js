@@ -4,16 +4,20 @@
 import { turn } from '../side.js';
 
 const ACROSS = 11, WIDE = 192, HIGH = 72, PITCH = 0.25, TIGHT = 0.23; // cells in a row, their size in pixels, and how far it is from one figure to the next, in cells: a little more than in the font, where they are all equally wide, and a little less where there are four
-export const CELLS = 2; // rows: the figures, then the word, and in the last place of all what a police car says, where vehicles.js looks for it. The figures are not in the second, because what comes below that is black and from afar would run into them
+export const CELLS = 2; // rows: the figures, then the word, and behind it what a police car says, where vehicles.js looks for it. The figures are not in the second, because what comes below that is black and from afar would run into them
 
-/** Into the first rows of the picture, which are white. */
-export function written(x, police = 'ΑΣΤΥΝΟΜΙΑ') {
+/** Where a police car's words are in the second row: the first place and how many. The Greek ones take four, or from the kerb they would be a blur: a place is 192 pixels for more than a metre and a half of car. */
+export const FORCED = (police) => (police ? [ACROSS - 1, 1] : [ACROSS - 4, 4]);
+
+/** Into the first rows of the picture, which are white. police: what it says in this city, if that is not Greek. */
+export function written(x, police) {
   const put = (s, col, row, down, wide) => x.fillText(s, (col + 0.5) * WIDE, row * HIGH + down, wide);
   x.fillStyle = '#111', x.textAlign = 'center';
   x.font = '900 84px Arial';
   for (let i = 0; i < 10; i++) put(i, i, 0, 66, PITCH * WIDE);
   x.font = '800 57px "Arial Narrow", Arial', put('ΤΑΞΙ', 0, 1, 56, 177);
-  x.font = '800 45px "Arial Narrow", Arial', put(police, ACROSS - 1, 1, 52, 177);
+  const [first, many] = FORCED(police);
+  x.font = `800 ${police ? 45 : 60}px "Arial Narrow", Arial`, put(police || 'ΕΛΛΗΝΙΚΗ ΑΣΤΥΝΟΜΙΑ', first + (many - 1) / 2, 1, police ? 52 : 57, many * WIDE - 15);
 }
 
 /** Where the picture is turned round (src/side.js) each figure is drawn that way already, and the first one is put where the last one was. */
