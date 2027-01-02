@@ -26,10 +26,11 @@ export class Ridden {
       void this.go({ x, z, h });
     }
   }
-  /** licence: of the cab. woman: who drives it. */
-  rides({ licence, woman = false }) {
+  /** licence: of the cab. woman: who drives it. meter: euros, or null while nobody is in it. */
+  rides({ licence, woman = false, meter = null }) {
     if (licence && licence !== this.cab.licence) this.cab.licence = licence, this.cab.c = null, this.others.start(licence);
     if (woman !== this.woman) (this.woman = woman), this.cabin.dress(woman);
+    if (meter !== this.meter) (this.meter = meter), this.cabin.drawMeter(meter ?? 0, this.clock.hour < 5 ? 2 : 1, meter !== null); // as in fares.js
   }
   /** Instead of Car.update: nobody here has a wheel. */
   drives(dt) {

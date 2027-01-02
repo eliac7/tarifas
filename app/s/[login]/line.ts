@@ -8,7 +8,7 @@ import { Voice } from '@/src/game/voice.js';
 import { type Mic, microphone } from './mic';
 
 const AGAIN = 1500, SILENT = 8000, TAIL = 150, KEPT = 10, SLOW = 12_000; // milliseconds until we call again, without a word from the city after which the line is dead, for the last syllable; pieces kept until we may speak, and bytes waiting from which on the finer copy stays here
-export type Ride = { phase: Phase | 'dial'; licence?: number; at?: [number, number, number]; to?: [number, number]; woman?: boolean; pays?: Pays; theirs: boolean; mine: boolean; quiet: boolean; swap: boolean; mic: '' | 'ask' | 'no'; end?: { why: End; fare?: number } };
+export type Ride = { phase: Phase | 'dial'; licence?: number; at?: [number, number, number]; to?: [number, number]; woman?: boolean; meter?: number; pays?: Pays; theirs: boolean; mine: boolean; quiet: boolean; swap: boolean; mic: '' | 'ask' | 'no'; end?: { why: End; fare?: number } };
 
 export class Line {
   now: Ride = { phase: 'dial', theirs: false, mine: false, quiet: false, swap: false, mic: 'ask' };
@@ -73,7 +73,7 @@ export class Line {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
   }
   private hear(m: ToRider) {
-    if (m.t === 'ride') this.set({ phase: m.phase, licence: m.licence, at: m.at ?? this.now.at, to: m.to ?? this.now.to, woman: !!m.woman, pays: m.pays });
+    if (m.t === 'ride') this.set({ phase: m.phase, licence: m.licence, at: m.at ?? this.now.at, to: m.to ?? this.now.to, woman: !!m.woman, meter: m.meter, pays: m.pays });
     else if (m.t === 'air') m.on && this.voice.fresh(0), this.set({ theirs: m.on });
     else if (m.t === 'mine') {
       if (!this.asking) return this.say({ t: 'over' });

@@ -19,7 +19,7 @@ const ENDS: readonly End[] = ['paid', 'thrown', 'left', 'lost'];
 /** They are there, and the follower decides on the tip. fare: what the meter shows. most: the most that they can add. secs: how long they still have. */
 export type Pays = { fare: number; most: number; secs: number };
 export type ToRider =
-  | { t: 'ride'; phase: Phase; licence: number; at?: [x: number, z: number, h: number]; to?: [x: number, z: number]; woman?: true; pays?: Pays } // once a second: where the cab is, where it goes, and who drives: a man unless it says so
+  | { t: 'ride'; phase: Phase; licence: number; at?: [x: number, z: number, h: number]; to?: [x: number, z: number]; woman?: true; meter?: number; pays?: Pays } // once a second: where the cab is, where it goes, and who drives: a man unless it says so. meter: euros on the taximeter
   | { t: 'air'; on: boolean } // the streamer speaks, or has finished
   | { t: 'mine'; fine?: true } // you may speak. fine: send the better sound as well
   | { t: 'over' } // no longer: it was too long
@@ -37,7 +37,7 @@ type News =
 export type ToDriver = { t: 'rider'; ride: string } & News;
 export type Seat = { player: string; say(m: ToRider): void; /** False: their line is full, and this did not go out. */ bytes(b: Uint8Array): boolean | void; close(): void; ride?: string; /** They see the ride from the back seat (src/seated.js), and hear where everybody is. */ eyes?: boolean };
 type Air = { since: number; sent: number; pieces: Uint8Array[]; fine: Uint8Array[] };
-type Ride = { id: string; driver: string; rider: string; name: string; place: number; as: number; phase: Phase; known: boolean; since: number; seat: Seat | null; away: number; lost: number; channel: number; anew: number; gap?: boolean; woman?: boolean; airs: { driver?: Air; rider?: Air }; spoke: { driver: number; rider: number }; to?: [number, number]; mute?: boolean; pays?: { fare: number; most: number; until: number } };
+type Ride = { id: string; driver: string; rider: string; name: string; place: number; as: number; phase: Phase; known: boolean; since: number; seat: Seat | null; away: number; lost: number; channel: number; anew: number; gap?: boolean; woman?: boolean; meter?: number; airs: { driver?: Air; rider?: Air }; spoke: { driver: number; rider: number }; to?: [number, number]; mute?: boolean; pays?: { fare: number; most: number; until: number } };
 type Io = {
   now(): number;
   /** To the page of the streamer, if it is there. */
@@ -122,7 +122,7 @@ export class Riders {
     if (m.is === 'end') return this.end(r, ENDS.find((e) => e === m.why) ?? 'lost', Number.isFinite(m.fare) ? (m.fare as number) : undefined);
     if (m.is === 'pays' && r.phase === 'in' && [m.fare, m.most, m.secs].every((n) => Number.isFinite(n) && (n as number) >= 0)) return (r.pays = { fare: m.fare as number, most: m.most as number, until: this.io.now() + Math.min(PAYS, m.secs as number) * 1000 }), this.where(r);
     if (m.is !== 'hail' && m.is !== 'in') return;
-    (r.phase = m.is), (r.woman = m.woman === true);
+    (r.phase = m.is), (r.woman = m.woman === true), (r.meter = Number.isFinite(m.meter) ? (m.meter as number) : undefined);
     if (Array.isArray(m.to) && m.to.length === 2 && m.to.every(Number.isFinite)) r.to = [Math.round(m.to[0]), Math.round(m.to[1])];
     if (r.phase !== 'in') for (const who of ['driver', 'rider'] as const) this.hush(r, who);
     this.where(r);
@@ -184,7 +184,7 @@ export class Riders {
   }
   private where(r: Ride) {
     const cab = this.io.cab(r.driver);
-    r.seat?.say({ t: 'ride', phase: r.phase, licence: cab?.licence ?? 0, ...(cab?.at && { at: [Math.round(cab.at[0]), Math.round(cab.at[1]), +cab.at[2].toFixed(2)] as [number, number, number] }), ...(r.to && { to: r.to }), ...(r.woman && { woman: true as const }), ...(r.pays && { pays: { fare: r.pays.fare, most: r.pays.most, secs: Math.max(0, Math.ceil((r.pays.until - this.io.now()) / 1000)) } }) });
+    r.seat?.say({ t: 'ride', phase: r.phase, licence: cab?.licence ?? 0, ...(cab?.at && { at: [Math.round(cab.at[0]), Math.round(cab.at[1]), +cab.at[2].toFixed(2)] as [number, number, number] }), ...(r.to && { to: r.to }), ...(r.woman && { woman: true as const }), ...(r.meter !== undefined && { meter: r.meter }), ...(r.pays && { pays: { fare: r.pays.fare, most: r.pays.most, secs: Math.max(0, Math.ceil((r.pays.until - this.io.now()) / 1000)) } }) });
   }
   /** Over, for whatever reason. Their voice goes first. */
   private end(r: Ride, why: End, fare?: number) {

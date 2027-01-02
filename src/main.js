@@ -1054,7 +1054,7 @@ hud.onAgain = (again) => {
 const ridden = globalThis.seated ? new (await import('./ridden.js')).Ridden({ clock, licence, traffic, others, car, cabin, flash, go: (spot) => go(spot, () => Object.assign(car, spot)) }) : null;
 
 // ---- frame
-const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+const ASIDE = globalThis.seated?.yaw ?? 0, eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
@@ -1161,7 +1161,7 @@ function towards(p) {
 }
 /** Where the driver's eyes are, and all that depends on it. car, gaze: ours, or those of a film (src/clip). */
 function look(dt, now, car, gaze) {
-  eul.set(gaze.pitch - car.accel * 0.0015, -Math.PI / 2 + gaze.yaw, car.lateral * -0.0018);
+  eul.set(gaze.pitch - car.accel * 0.0015, -Math.PI / 2 + gaze.yaw + ASIDE, car.lateral * -0.0018);
   local.setFromEuler(eul);
   eye.copy(SEES);
   eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
@@ -1341,9 +1341,9 @@ function tick(dt, now, real = dt) {
   if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
   const byHand = drag || gaze.free || gaze.stick, want = gaze.glance ? gaze.glance : byHand ? gaze.ty : towards(street.shows);
   gaze.to += (want - gaze.to) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag || gaze.stick ? 9 : 4));
-  gaze.yaw = gaze.to + turning.update(dt, car) * Math.max(0, 1 - Math.abs(gaze.to) * 3); // whoever looks to the side is not looking where the cab goes
+  gaze.yaw = gaze.to + (ridden ? 0 : turning.update(dt, car)) * Math.max(0, 1 - Math.abs(gaze.to) * 3); // whoever looks to the side is not looking where the cab goes
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
-  view.see(playing ? WIDTHS[sight.wide] : 1); // the first page shows the street as its own picture does, with the boards in their places
+  view.see(playing ? WIDTHS[sight.wide] : globalThis.seated?.sees ?? 1); // the first page shows the street as its own picture does, with the boards in their places
   look(dt, now, car, gaze);
   better.update(dt, hud.mn?.shown === 'fine');
   boards.update();

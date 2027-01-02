@@ -196,7 +196,7 @@ export class Followers {
   }
   where() {
     const { px, pz } = this.ride.dest;
-    return { to: [Math.round(px), Math.round(pz)] };
+    return { to: [Math.round(px), Math.round(pz)], ...(this.ride.R.shown && { meter: this.ride.R.shown }) };
   }
   hear(m) {
     const { ride, g: { hud } } = this;
@@ -331,7 +331,9 @@ export class Followers {
     const { ride, g: { car, hud, fares } } = this, { R } = ride, { dest } = R;
     if (ride.pays) return this.paying(dt);
     R.t += dt;
-    const fare = fares.meter(R, dt, speed), d = Math.min(Math.hypot(dest.x - car.x, dest.z - car.z), Math.hypot(dest.px - car.x, dest.pz - car.z)), there = dest.radius + (dest.more || 0), still = fares.stopFor;
+    const fare = fares.meter(R, dt, speed);
+    if (R.shown !== ride.read && (ride.reads = (ride.reads ?? 0) - dt) < 0) (ride.reads = 1), (ride.read = R.shown), this.tell('in', this.where()); // what the taximeter shows, for the one on the back seat
+    const d = Math.min(Math.hypot(dest.x - car.x, dest.z - car.z), Math.hypot(dest.px - car.x, dest.pz - car.z)), there = dest.radius + (dest.more || 0), still = fares.stopFor;
     if (fares.signFor > 0 && (fares.signFor -= dt) <= 0) hud.prompt('');
     if (ride.over) return void (still > 0.2 && this.leaves(ride.over));
     if (d < there && !R.told) (R.told = true), fares.sign(`Φτάσατε: ${fares.bearing(dest.px, dest.pz)[0].toLowerCase()}. Σταματήστε όπου μπορείτε`, 8);

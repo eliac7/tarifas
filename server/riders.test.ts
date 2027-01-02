@@ -172,9 +172,9 @@ test('a follower whose line was full for a moment hears of all cars again, but n
   assert.deepEqual([f.bytes.length, o.anew], [1, 2]);
 });
 
-test('the follower reads whether a woman drives', () => {
+test('the follower reads whether a woman drives, and the taximeter', () => {
   const { riders, ride } = town(), f = ride(), said = () => (f.said.at(-1) as { woman?: boolean }).woman;
   assert.equal(said(), undefined);
-  riders.driver('streamer', { ride: 'r1', is: 'in', to: [500, 600], woman: true });
-  assert.equal(said(), true);
+  riders.driver('streamer', { ride: 'r1', is: 'in', to: [500, 600], woman: true, meter: 4.35 });
+  assert.deepEqual([said(), (f.said.at(-1) as { meter?: number }).meter], [true, 4.35]);
 });

@@ -9,10 +9,10 @@ const FELL = 'tarifas-seat'; // that it is on. Whoever finds this when the page 
 /** frame: for the <iframe>. src: its address, or nothing for no frame. on: the picture is there. */
 export function useBack(ride: Ride, city: string, line: Line) {
   const frame = useRef<HTMLIFrameElement>(null), [src, setSrc] = useState(''), [on, setOn] = useState(false), tried = useRef(false);
-  const { at, licence, woman, pays } = ride, there = !!at;
+  const { at, licence, woman, meter, phase, pays } = ride, there = !!at;
   const say = useRef(() => {});
-  say.current = () => licence && frame.current?.contentWindow?.postMessage({ licence, woman: !!woman }, location.origin);
-  useEffect(() => say.current(), [licence, woman]);
+  say.current = () => void (licence && frame.current?.contentWindow?.postMessage({ licence, woman: !!woman, meter: phase === 'in' ? meter ?? 0 : null }, location.origin));
+  useEffect(() => { say.current(); }, [licence, woman, meter, phase]);
   useEffect(() => {
     if (!there || tried.current) return;
     tried.current = true;

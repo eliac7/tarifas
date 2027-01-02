@@ -182,7 +182,7 @@ function InCab({ ride, name, city, to, line }: { ride: Ride; name: string; city:
     sized.current = draw;
     return () => { on = false; clearInterval(t); };
   }, [city]);
-  useEffect(() => sized.current(), [small]);
+  useEffect(() => { sized.current(); }, [small]);
   // the space bar as well, wherever one has clicked last: it neither scrolls the page nor presses a button
   useEffect(() => {
     const space = (e: KeyboardEvent) => e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey;
